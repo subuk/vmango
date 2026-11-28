@@ -25,6 +25,11 @@ func fakeClient(t *testing.T) *Client {
 	if err := os.WriteFile(path, []byte("#!/bin/sh\nif [ \"$1\" = --version ]; then printf '%s\\n' 'richt dev'; exit 0; fi\nexit 7\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
+	// New sets up the SSH transport even when the fake Richt only works with local files.
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte("#!/bin/sh\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	c, err := New(Options{StateDir: filepath.Join(dir, "state"), Binary: path})
 	if err != nil {
 		t.Fatal(err)
