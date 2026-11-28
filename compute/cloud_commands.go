@@ -435,10 +435,9 @@ func (h *CommandHandler) executeCloud(ctx context.Context, command tasks.Command
 			if err != nil {
 				return err
 			}
-			resolver := *h.Clouds
-			resolver.Manager = h.Manager.withImages(images)
-			resolver.Manager.settings = c.CandidateSettings
-			resolved, err = resolver.ResolveCreate(cloud, *c.CreateSpec, images, inventory, c.CreationBindings, c.CandidatePolicies)
+			local.Manager = h.Manager.withImages(images)
+			local.Manager.settings = c.CandidateSettings
+			resolved, err = h.Clouds.resolveCreate(local.Manager, cloud, *c.CreateSpec, images, inventory, c.CreationBindings, c.CandidatePolicies)
 			if err != nil {
 				return err
 			}
@@ -463,8 +462,6 @@ func (h *CommandHandler) executeCloud(ctx context.Context, command tasks.Command
 			if resolved.Machine.Config != nil {
 				resolved.Machine.Config.Keys = c.AcceptedKeys
 			}
-			local.Manager = h.Manager.withImages(images)
-			local.Manager.settings = c.CandidateSettings
 			prepared, err = local.Prepare(NewCommand("machine.create", resolved))
 			if err != nil {
 				return err

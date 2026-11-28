@@ -369,6 +369,10 @@ func addStorage(required map[string]uint64, pool string, bytes uint64) error {
 }
 
 func (s *CloudService) ResolveCreate(c Cloud, spec MachineCreateSpec, images *ImageService, inventory []HostInventory, bindings ...map[string]json.RawMessage) (InfrastructureCommand, error) {
+	return s.resolveCreate(s.Manager, c, spec, images, inventory, bindings...)
+}
+
+func (s *CloudService) resolveCreate(manager *VirtualMachineManager, c Cloud, spec MachineCreateSpec, images *ImageService, inventory []HostInventory, bindings ...map[string]json.RawMessage) (InfrastructureCommand, error) {
 	t, err := c.InstanceType(spec.InstanceType)
 	if err != nil {
 		return InfrastructureCommand{}, err
@@ -481,31 +485,31 @@ func (s *CloudService) ResolveCreate(c Cloud, spec MachineCreateSpec, images *Im
 				}
 			}
 			if len(image.BackendPolicy) == 0 && image.Defaults.Initialization != "none" {
-				if err = addStorage(required, s.Manager.settings[h.Node].CdPool, 8<<20); err != nil {
+				if err = addStorage(required, manager.settings[h.Node].CdPool, 8<<20); err != nil {
 					return InfrastructureCommand{}, err
 				}
 			}
 			if err = storageFits(i, required); err != nil {
 				return InfrastructureCommand{}, err
 			}
-			manager := s.Manager.withImages(images)
+			candidateManager := manager.withImages(images)
 			if len(bindings) != 0 {
-				manager.creationBindings = bindings[0]
+				candidateManager.creationBindings = bindings[0]
 				if len(bindings) > 1 {
-					manager.appliedPolicies = bindings[1]
+					candidateManager.appliedPolicies = bindings[1]
 					if len(image.BackendPolicy) != 0 {
-						if _, ok := manager.appliedPolicies[h.Node]; !ok {
+						if _, ok := candidateManager.appliedPolicies[h.Node]; !ok {
 							return InfrastructureCommand{}, fmt.Errorf("host has no accepted backend plan")
 						}
 					}
 				}
 			}
-			prepared, clones, err := manager.PrepareCreation(vm, clones, newDisks, ImageDefaults{})
+			prepared, clones, err := candidateManager.PrepareCreation(vm, clones, newDisks, ImageDefaults{})
 			if err != nil {
 				return InfrastructureCommand{}, err
 			}
 			if len(image.BackendPolicy) != 0 && prepared.Config != nil {
-				if err := addStorage(required, manager.settings[h.Node].CdPool, 8<<20); err != nil {
+				if err := addStorage(required, candidateManager.settings[h.Node].CdPool, 8<<20); err != nil {
 					return InfrastructureCommand{}, err
 				}
 				if err := storageFits(i, required); err != nil {

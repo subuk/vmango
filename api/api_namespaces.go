@@ -163,7 +163,7 @@ func (e *Environ) registerNamespaces(api huma.API) {
 		if e.workloads == nil {
 			return nil, apiError(compute.ErrUnavailable)
 		}
-		list, err := e.clouds.ListVolumes(in.Cloud, false, in.Host)
+		list, err := e.clouds.ListVolumes(in.Cloud, in.Usage == "attachable", in.Host)
 		if err != nil {
 			return nil, apiError(err)
 		}

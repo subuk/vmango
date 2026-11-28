@@ -12,8 +12,6 @@ export type Network = components["schemas"]["ApiNetwork"];
 export type Key = components["schemas"]["ApiKey"];
 export type Pool = components["schemas"]["ApiPool"];
 export type Token = components["schemas"]["TokenMetadata"];
-export type Disk = components["schemas"]["ApiDisk"];
-export type Interface = components["schemas"]["ApiInterface"];
 export const esc = encodeURIComponent;
 export const vmPath = (cloud: string, id: string) =>
     `/api/v1/clouds/${esc(cloud)}/machines/${esc(id)}`;

@@ -105,6 +105,38 @@ func TestNamespaceDiscoveryAndSchemaClassification(t *testing.T) {
 		}
 	}
 }
+
+func TestAdministrationVolumeListFiltersAttachableVolumes(t *testing.T) {
+	cfg := apiTestConfig(t)
+	repo := &volumeMigrationRepo{attached: true}
+	volumes := compute.NewVolumeService(repo)
+	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "local", Hosts: []compute.CloudHost{{Node: "a"}}}}}
+	snapshot := compute.AdministrationSnapshot{Clouds: []compute.AdministrationCloud{{ID: "local"}}}
+	h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, volumes, nil, &compute.VirtualMachineManager{Clouds: clouds}, nil, testAuthService(t, cfg), newTestTaskService(t, &compute.CommandHandler{}), Services{Administration: compute.NewAdministrationService(snapshot, nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "/api/v1/administration/clouds/local/volumes?host=a"
+	for _, tc := range []struct {
+		name, query string
+		attached    bool
+		want        int
+	}{
+		{name: "unfiltered", attached: true, want: 1},
+		{name: "attached", query: "&usage=attachable", attached: true, want: 0},
+		{name: "detached", query: "&usage=attachable", want: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo.attached = tc.attached
+			w := apiRequest(h, "GET", path+tc.query, "", true)
+			var got apiVolumeList
+			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &got) != nil || len(got.Items) != tc.want {
+				t.Fatalf("wanted %d volumes, got %d %s", tc.want, w.Code, w.Body)
+			}
+		})
+	}
+}
+
 func TestNamespaceDoesNotBecomeGlobalWhenRemoved(t *testing.T) {
 	registry, _ := compute.NewNamespaceService(nil)
 	env := &Environ{namespaces: registry, workloads: &compute.WorkloadService{}}

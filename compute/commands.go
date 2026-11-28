@@ -538,7 +538,7 @@ func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, pro
 		if c.DeleteVolumes {
 			paths := []string{}
 			for _, disk := range c.Disks {
-				if !disk.Managed && c.Version >= 5 {
+				if !disk.Managed {
 					continue
 				}
 				if h.Clouds != nil {
@@ -588,7 +588,7 @@ func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, pro
 		}
 		if c.DeleteVolumes {
 			for _, disk := range c.Disks {
-				if !disk.Managed && c.Version >= 5 {
+				if !disk.Managed {
 					continue
 				}
 				if h.Clouds != nil {

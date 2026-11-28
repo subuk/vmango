@@ -167,9 +167,6 @@ type apiEmpty struct{}
 type apiResult[T any] struct {
 	Body T `nullable:"false"`
 }
-type apiNodeInput struct {
-	Node string `path:"node" minLength:"1"`
-}
 type apiVMInput struct {
 	Cloud string `path:"cloud"`
 	VM    string `path:"vm" minLength:"1"`

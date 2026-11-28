@@ -8,18 +8,22 @@ import (
 	"testing"
 )
 
-func TestCreationBindingPinsListener(t *testing.T) {
-	repo := &VirtualMachineRepository{settings: map[string]NodeSettings{"host": {GraphicsListen: "::1"}}}
+func TestCreationBindingUsesLoopbackListener(t *testing.T) {
+	repo := &VirtualMachineRepository{settings: map[string]NodeSettings{"host": {}}}
 	binding, err := repo.SnapshotCreationBinding("host")
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo.settings["host"] = NodeSettings{GraphicsListen: "0.0.0.0"}
-	vm := &compute.VirtualMachine{Graphic: compute.VirtualMachineGraphic{Type: compute.GraphicTypeVnc}}
-	if err := repo.ApplyCreationBinding(vm, binding); err != nil || vm.Graphic.Listen != "127.0.0.1" {
-		t.Fatalf("binding drift: %+v %v", vm, err)
+	if strings.Contains(string(binding), `"GraphicsListen":`) {
+		t.Fatalf("snapshot contains obsolete graphics listener: %s", binding)
 	}
-	if err := repo.ApplyCreationBinding(vm, nil); err == nil {
+	for _, raw := range [][]byte{binding, []byte(`{"GraphicsListen":"127.0.0.1","Emulator":""}`)} {
+		vm := &compute.VirtualMachine{Graphic: compute.VirtualMachineGraphic{Type: compute.GraphicTypeVnc}}
+		if err := repo.ApplyCreationBinding(vm, raw); err != nil || vm.Graphic.Listen != "127.0.0.1" || !vm.Graphic.BindingResolved {
+			t.Fatalf("snapshot %s did not resolve to loopback: %+v %v", raw, vm.Graphic, err)
+		}
+	}
+	if err := repo.ApplyCreationBinding(&compute.VirtualMachine{}, nil); err == nil {
 		t.Fatal("missing binding silently read current config")
 	}
 	for _, address := range []string{"host; touch /tmp/no", "localhost", "127.0.0.1:5900"} {
