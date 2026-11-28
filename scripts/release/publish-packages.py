@@ -65,7 +65,8 @@ def sources(version, series, project):
 def ppa_state(source, builds, binaries):
     if source['status'] not in ('Pending', 'Published'):
         raise RuntimeError('Source publication is ' + source['status'])
-    pending = {'Needs building', 'Currently building', 'Uploading build', 'Cancelling'}
+    pending = {'Needs building', 'Currently building', 'Gathering build output',
+               'Uploading build', 'Cancelling build'}
     for build in builds:
         if build.get('arch_tag') != 'amd64':
             raise RuntimeError('Expected only amd64 PPA builds')

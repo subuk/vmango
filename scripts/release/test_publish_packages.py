@@ -24,6 +24,12 @@ class PublicationStateTest(unittest.TestCase):
         pending = dict(self.build, self_link='build/2', buildstate='Needs building')
         self.assertFalse(publication.ppa_state(self.source, [self.build, pending], [self.binary]))
 
+    def test_launchpad_transition_is_still_pending(self):
+        for state in ('Gathering build output', 'Cancelling build'):
+            with self.subTest(state=state):
+                build = dict(self.build, buildstate=state)
+                self.assertFalse(publication.ppa_state(self.source, [build], [self.binary]))
+
     def test_successful_build_must_be_published(self):
         self.assertFalse(publication.ppa_state(self.source, [self.build], [dict(self.binary, status='Pending')]))
         self.assertTrue(publication.ppa_state(self.source, [self.build], [self.binary]))

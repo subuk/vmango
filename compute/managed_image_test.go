@@ -200,14 +200,27 @@ func TestImageStreamingSharingAndNodeIsolation(t *testing.T) {
 	secondImage.ID = "different-defaults"
 	secondImage.Defaults.Firmware = "efi"
 	second := submitImage(t, s, images, secondImage, "one", "second-create")
+	// Either worker can acquire the shared image before the other reaches Ensure.
+	var transfers []*tasks.TransferProgress
 	for _, task := range []tasks.Task{first, second} {
 		result := waitImage(t, s, task.ID)
 		if result.State != tasks.Succeeded {
 			t.Fatalf("%+v", result)
 		}
+		for _, stage := range result.Stages {
+			if stage.Name == "stream-image" {
+				transfers = append(transfers, stage.Transfer)
+			}
+		}
 	}
 	if requests.Load() != 1 || backend.creates != 1 || backend.uploads != 1 {
 		t.Fatal("duplicate materialization", requests.Load(), backend.creates, backend.uploads)
+	}
+	if len(transfers) != 1 {
+		t.Fatalf("got %d image streaming stages, want 1", len(transfers))
+	}
+	if transfer := transfers[0]; transfer == nil || transfer.Bytes != uint64(len(data)) || transfer.BytesPerSecond <= 0 || transfer.RemainingSeconds == nil {
+		t.Fatal("transfer telemetry missing", transfer)
 	}
 	// Recreate the service to prove readiness depends on durable verification.
 	reopened := compute.NewManagedImageService(backend, repo, map[string]compute.ImageBinding{"one": {Scope: "backend:one", Pool: "images-one"}}, compute.ImageTransferLimits{MaxBytes: 4 << 20, Timeout: time.Second, IdleTimeout: time.Second})
@@ -224,16 +237,6 @@ func TestImageStreamingSharingAndNodeIsolation(t *testing.T) {
 	}
 	if requests.Load() != 2 || backend.creates != 2 {
 		t.Fatal("incorrect node isolation", requests.Load(), backend.creates)
-	}
-	result, _ := s.Get(first.ID)
-	var transfer *tasks.TransferProgress
-	for _, stage := range result.Stages {
-		if stage.Name == "stream-image" {
-			transfer = stage.Transfer
-		}
-	}
-	if transfer == nil || transfer.Bytes != uint64(len(data)) || transfer.BytesPerSecond <= 0 || transfer.RemainingSeconds == nil {
-		t.Fatal("transfer telemetry missing", transfer)
 	}
 	wrongSize := i
 	copyDownload := *i.Download
