@@ -78,7 +78,7 @@ func policyRejectionAPI(t *testing.T, backend *policyRejectionBackend) (http.Han
 	cfg := apiTestConfig(t)
 	vms := compute.NewVirtualMachineService(backend)
 	vms.CloudMode = true
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "local", Hosts: []compute.CloudHost{{Node: "node", Zone: "zone"}}}}, VMs: vms}
+	clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "local"}, Hosts: []compute.CloudHost{{Node: "node", Zone: "zone"}}}}, VMs: vms}
 	manager := &compute.VirtualMachineManager{Clouds: clouds}
 	taskService := newTestTaskService(t, &compute.CommandHandler{Clouds: clouds, VMs: vms, Manager: manager})
 	h, err := New(cfg, zerolog.Nop(), nil, nil, nil, nil, nil, vms, manager, nil, testAuthService(t, cfg), taskService, Services{Namespaces: testNamespaceRegistry(), Workloads: &compute.WorkloadService{}})
@@ -148,11 +148,11 @@ func TestAppliedAndObservedPlatformProjectionIsTyped(t *testing.T) {
 	plan.Machine, plan.DomainType = "pc-q35-9.2", "kvm"
 	raw, _ := json.Marshal(plan)
 	observed, _ := json.Marshal(hardware.PlatformBinding{Machine: "pc-q35-9.2", DomainType: "kvm", Emulator: "/host/qemu"})
-	vm := vmDTO(&compute.VirtualMachine{AppliedPolicy: raw, ObservedBackend: observed, Memory: compute.NewSize(1, compute.SizeUnitG)})
+	vm := vmDTO(compute.LibvirtBackendKind, &compute.VirtualMachine{AppliedPolicy: raw, ObservedBackend: observed, Memory: compute.NewSize(1, compute.SizeUnitG)})
 	if vm.LibvirtHardware == nil || vm.LibvirtHardware.Profile.Machine.Type != "q35" || vm.LibvirtHardware.Applied.Machine != "pc-q35-9.2" || vm.LibvirtHardware.Applied.Emulator != "/host/qemu" || vm.LibvirtObserved == nil || vm.LibvirtObserved.PlatformBinding != vm.LibvirtHardware.Applied {
 		t.Fatalf("requested/applied/observed conflated: %+v", vm)
 	}
-	unmanaged := vmDTO(&compute.VirtualMachine{ObservedBackend: observed, Memory: compute.NewSize(1, compute.SizeUnitG)})
+	unmanaged := vmDTO(compute.LibvirtBackendKind, &compute.VirtualMachine{ObservedBackend: observed, Memory: compute.NewSize(1, compute.SizeUnitG)})
 	if unmanaged.LibvirtObserved == nil || unmanaged.LibvirtHardware != nil {
 		t.Fatal("unmanaged observation requires policy")
 	}
@@ -166,7 +166,7 @@ func TestGuestSystemProjectionsKeepRequestedAppliedAndObservedSeparate(t *testin
 	plan.GuestSystem = &hardware.GuestSystemObservation{Clock: &hardware.ObservedClock{Mode: "localtime"}}
 	raw, _ := json.Marshal(plan)
 	observed, _ := json.Marshal(hardware.ObservedHardware{GuestSystem: hardware.GuestSystemObservation{Clock: &hardware.ObservedClock{Mode: "variable", Basis: "localtime", Adjustment: "12", Timers: []hardware.ObservedTimer{{Name: "hpet"}}}}})
-	v := vmDTO(&compute.VirtualMachine{AppliedPolicy: raw, ObservedBackend: observed, Memory: compute.NewSize(1, compute.SizeUnitG)})
+	v := vmDTO(compute.LibvirtBackendKind, &compute.VirtualMachine{AppliedPolicy: raw, ObservedBackend: observed, Memory: compute.NewSize(1, compute.SizeUnitG)})
 	if v.LibvirtHardware.Profile.Clock.ModeExplicit || v.LibvirtHardware.Profile.Clock.Mode != "utc" || v.LibvirtHardware.GuestSystem.Clock.Mode != "localtime" || v.LibvirtObserved.GuestSystem.Clock.Mode != "variable" || v.LibvirtObserved.GuestSystem.Clock.Timers[0].Present != "" {
 		t.Fatalf("projection inferred or overwrote omitted constraints: %+v", v)
 	}

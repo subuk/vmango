@@ -10,14 +10,14 @@ func TestImageDataDisksPlacementAndCapacity(t *testing.T) {
 	images := NewImageService(pinnedImages{image})
 	volumes := &imageDataDiskVolumes{provisioningVolumes: provisioningVolumes{failAt: -1}}
 	manager := NewVirtualMachineManager(NewVirtualMachineService(&cloudImageVMBackend{}), NewVolumeService(volumes), nil, nil, images)
-	service := CloudService{Manager: manager, Volumes: manager.volumes}
+	service := LibvirtCloudService{Scheduler: singleHostScheduler{}, Manager: manager, Volumes: manager.volumes}
 	host := CloudHost{Node: "a", Zone: "z", Networks: map[string]NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]StorageBinding{"fast": {Pool: "pool", Format: VolumeFormatQcow2}}}
-	cloud := Cloud{ID: "c", Images: []string{"image"}, Zones: []CatalogEntry{{ID: "z"}}, Networks: []CatalogEntry{{ID: "lan"}}, StorageClasses: []StorageClass{{ID: "fast"}}, InstanceTypes: []InstanceType{testType()}, Hosts: []CloudHost{host}}
+	cloud := LibvirtCloud{Cloud: Cloud{ID: "c", Images: []string{"image"}, Zones: []CatalogEntry{{ID: "z"}}, Networks: []CatalogEntry{{ID: "lan"}}, StorageClasses: []StorageClass{{ID: "fast"}}, InstanceTypes: []InstanceType{testType()}}, Hosts: []CloudHost{host}}
 	inventory := testInventory()
 	inventory.Host = host
 	inventory.Node.CpuArch = ArchAmd64
 	inventory.Pools = []*VolumePool{{Name: "pool", Free: NewSize(28, SizeUnitG)}}
-	spec := MachineCreateSpec{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}
+	spec := MachineCreateSpec{MachineCreateOptions: MachineCreateOptions{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}}
 	if err := service.ValidateCreate(cloud, spec); err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +104,8 @@ func TestImageDataDisksOffersRequireSpaceAndVirtio(t *testing.T) {
 	images := NewImageService(pinnedImages{image})
 	volumes := NewVolumeService(&imageDataDiskVolumes{})
 	vms := NewVirtualMachineService(&cloudImageVMBackend{})
-	s := CloudService{VMs: vms, Volumes: volumes, Nodes: NewNodeService(imageDiskOfferNode{}), Manager: NewVirtualMachineManager(vms, volumes, nil, nil, images)}
-	cloud := Cloud{ID: "c", Images: []string{"image"}, InstanceTypes: []InstanceType{testType()}, Networks: []CatalogEntry{{ID: "lan"}}, StorageClasses: []StorageClass{{ID: "fast"}}, Hosts: []CloudHost{{Node: "a", Zone: "z", Networks: map[string]NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]StorageBinding{"fast": {Pool: "pool", Format: VolumeFormatRaw}}}}}
+	s := LibvirtCloudService{VMs: vms, Volumes: volumes, Nodes: NewNodeService(imageDiskOfferNode{}), Manager: NewVirtualMachineManager(vms, volumes, nil, nil, images)}
+	cloud := LibvirtCloud{Cloud: Cloud{ID: "c", Images: []string{"image"}, InstanceTypes: []InstanceType{testType()}, Networks: []CatalogEntry{{ID: "lan"}}, StorageClasses: []StorageClass{{ID: "fast"}}}, Hosts: []CloudHost{{Node: "a", Zone: "z", Networks: map[string]NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]StorageBinding{"fast": {Pool: "pool", Format: VolumeFormatRaw}}}}}
 	for _, free := range []uint64{26 << 30, (26 << 30) - 1} {
 		s.Pools = NewVolumePoolService(imageDiskOfferPools{free: free})
 		offers, err := s.Offers(cloud)

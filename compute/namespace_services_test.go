@@ -223,8 +223,8 @@ func scopedFixture(t *testing.T) (*WorkloadService, *scopedTestVMs, *scopedTestV
 		vols.volumes[path] = &Volume{NodeId: "node", Path: path, Pool: "pool", Name: id, Identity: id, Format: VolumeFormatRaw, Size: NewSize(1, SizeUnitG)}
 		a.records[path] = VolumeAssignment{NamespaceID: NamespaceID(id), Label: "same"}
 	}
-	clouds := &CloudService{Definitions: []Cloud{{ID: "cloud", Hosts: []CloudHost{{Node: "node"}}}}, VMs: NewVirtualMachineService(vms), Volumes: NewVolumeService(vols)}
-	return &WorkloadService{Namespaces: namespaces, Clouds: clouds, Assignments: a, Scopes: map[string]string{"node": "scope"}}, vms, vols, a
+	clouds := &LibvirtCloudService{Definitions: []LibvirtCloud{{Cloud: Cloud{ID: "cloud"}, Hosts: []CloudHost{{Node: "node"}}}}, VMs: NewVirtualMachineService(vms), Volumes: NewVolumeService(vols)}
+	return &WorkloadService{Namespaces: namespaces, Backends: clouds.Registry(nil), Libvirt: clouds, Assignments: a, Scopes: map[string]string{"node": "scope"}}, vms, vols, a
 }
 
 func TestNamespaceServicesRejectCrossNamespaceGraphBeforeEffects(t *testing.T) {
@@ -260,7 +260,7 @@ func TestNamespaceServicesRejectCrossNamespaceGraphBeforeEffects(t *testing.T) {
 	if err != nil || len(listed) != 1 || listed[0].Id != "a" {
 		t.Fatalf("scoped inventory: %+v %v", listed, err)
 	}
-	raw, err := w.Clouds.VMs.List(VirtualMachineListOptions{})
+	raw, err := w.Libvirt.VMs.List(VirtualMachineListOptions{})
 	if err != nil || len(raw) != 2 {
 		t.Fatal("shared capacity inventory was scoped")
 	}
@@ -440,7 +440,7 @@ func (r *unavailableNamespaceInventory) ListInventory(options VolumeListOptions)
 func TestNamespaceUnavailableVolumeInventoryPreventsCreation(t *testing.T) {
 	w, _, raw, assignments := scopedFixture(t)
 	inventory := &unavailableNamespaceInventory{scopedTestVolumes: raw}
-	w.Clouds.Volumes = NewVolumeService(inventory)
+	w.Libvirt.Volumes = NewVolumeService(inventory)
 	_, _, volumes, err := w.Bind(WorkloadContext{Namespace: "a", Cloud: "cloud"}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -472,7 +472,7 @@ func (r *scopedAttachmentPlanner) ValidateDiskAttachments(_ *VirtualMachine, dis
 func TestNamespaceForwardsCompleteAttachmentPreflight(t *testing.T) {
 	w, raw, _, _ := scopedFixture(t)
 	planner := &scopedAttachmentPlanner{scopedTestVMs: raw}
-	w.Clouds.VMs.VirtualMachineRepository = planner
+	w.Libvirt.VMs.VirtualMachineRepository = planner
 	_, scoped, _, err := w.Bind(WorkloadContext{Namespace: "a", Cloud: "cloud"}, nil)
 	if err != nil {
 		t.Fatal(err)

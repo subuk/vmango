@@ -48,7 +48,7 @@ func newScopedTestAPI(cfg *config.Config, logger zerolog.Logger, networks *compu
 		if volumes != nil {
 			manager.Clouds.Volumes = volumes
 		}
-		opts.Workloads = &compute.WorkloadService{Namespaces: opts.Namespaces, Clouds: manager.Clouds, Assignments: namespaceFixtureAssignments{}}
+		opts.Workloads = &compute.WorkloadService{Namespaces: opts.Namespaces, Backends: manager.Clouds.Registry(nil), Libvirt: manager.Clouds, Assignments: namespaceFixtureAssignments{}}
 	}
 	return New(cfg, logger, networks, keys, pools, nodes, volumes, vms, manager, images, authentication, taskService, opts)
 }

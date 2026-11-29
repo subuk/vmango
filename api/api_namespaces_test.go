@@ -110,7 +110,7 @@ func TestAdministrationVolumeListFiltersAttachableVolumes(t *testing.T) {
 	cfg := apiTestConfig(t)
 	repo := &volumeMigrationRepo{attached: true}
 	volumes := compute.NewVolumeService(repo)
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "local", Hosts: []compute.CloudHost{{Node: "a"}}}}}
+	clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "local"}, Hosts: []compute.CloudHost{{Node: "a"}}}}}
 	snapshot := compute.AdministrationSnapshot{Clouds: []compute.AdministrationCloud{{ID: "local"}}}
 	h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, volumes, nil, &compute.VirtualMachineManager{Clouds: clouds}, nil, testAuthService(t, cfg), newTestTaskService(t, &compute.CommandHandler{}), Services{Administration: compute.NewAdministrationService(snapshot, nil)})
 	if err != nil {

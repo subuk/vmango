@@ -64,7 +64,7 @@ func (r *addressVMRepo) Get(id, node string) (*VirtualMachine, error) {
 
 func TestVolumeResolutionChecksMembershipAndMachineLocalityBeforeStorage(t *testing.T) {
 	repo := &addressVolumeRepo{}
-	clouds := &CloudService{Definitions: []Cloud{{ID: "one", Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}, {ID: "two", Hosts: []CloudHost{{Node: "c"}}}}, Volumes: NewVolumeService(repo), VMs: NewVirtualMachineService(&addressVMRepo{})}
+	clouds := &LibvirtCloudService{Definitions: []LibvirtCloud{{Cloud: Cloud{ID: "one"}, Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}, {Cloud: Cloud{ID: "two"}, Hosts: []CloudHost{{Node: "c"}}}}, Volumes: NewVolumeService(repo), VMs: NewVirtualMachineService(&addressVMRepo{})}
 	for _, request := range []struct{ cloud, host string }{{"missing", "a"}, {"one", "c"}, {"one", "unknown"}} {
 		if _, err := clouds.GetVolume(request.cloud, (VolumeAddress{Host: request.host, Path: "/same"}).ID()); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("wrong membership: %v", err)
@@ -93,7 +93,7 @@ func TestVolumeResolutionChecksMembershipAndMachineLocalityBeforeStorage(t *test
 
 func TestVolumeInventoryPreservesSuccessfulHostsAndReportsEveryFailure(t *testing.T) {
 	repo := &addressVolumeRepo{failed: map[string]bool{"b": true}}
-	clouds := &CloudService{Definitions: []Cloud{{ID: "one", Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}, {ID: "two", Hosts: []CloudHost{{Node: "c"}}}}, Volumes: NewVolumeService(repo)}
+	clouds := &LibvirtCloudService{Definitions: []LibvirtCloud{{Cloud: Cloud{ID: "one"}, Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}, {Cloud: Cloud{ID: "two"}, Hosts: []CloudHost{{Node: "c"}}}}, Volumes: NewVolumeService(repo)}
 	got, err := clouds.ListVolumes("one", false)
 	if err != nil || len(got.Volumes) != 1 || got.Volumes[0].NodeId != "a" || !reflect.DeepEqual(got.UnavailableHosts, []string{"b"}) {
 		t.Fatalf("partial inventory lost: %+v %v", got, err)
@@ -115,7 +115,7 @@ func TestVolumeInventoryPreservesSuccessfulHostsAndReportsEveryFailure(t *testin
 func TestSubmittedDiskHostCannotBypassCommandMachineLocator(t *testing.T) {
 	volumes := &addressVolumeRepo{}
 	machines := &addressVMRepo{}
-	clouds := &CloudService{Definitions: []Cloud{{ID: "one", Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}}, Volumes: NewVolumeService(volumes), VMs: NewVirtualMachineService(machines)}
+	clouds := &LibvirtCloudService{Definitions: []LibvirtCloud{{Cloud: Cloud{ID: "one"}, Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}}, Volumes: NewVolumeService(volumes), VMs: NewVirtualMachineService(machines)}
 	handler := &CommandHandler{Clouds: clouds}
 	for _, kind := range []string{"machine.attach-disk", "machine.detach-disk"} {
 		input := InfrastructureCommand{CloudID: "one", Node: "b", VM: "vm", Path: "/same", Disk: &VirtualMachineAttachedVolume{Path: "/same"}}

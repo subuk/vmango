@@ -124,15 +124,17 @@ type apiVolumeDetail struct {
 	Catalog *apiVolumeCatalog `json:"catalog"`
 }
 
-func vmDTO(vm *compute.VirtualMachine) apiVM {
+func vmDTO(kind string, vm *compute.VirtualMachine) apiVM {
 	v := apiVM{Node: vm.NodeId, ID: vm.Id, Name: vm.Name, Arch: vm.Arch.String(), State: vm.State.String(), VCPUs: vm.VCpus, MemoryBytes: vm.Memory.Bytes(), Firmware: vm.Firmware, DiskController: vm.DiskController, GuestAgent: vm.GuestAgent, Autostart: vm.Autostart, Hugepages: vm.Hugepages, Graphics: vm.Graphic.Type.String(), GraphicsListen: vm.Graphic.Listen, VideoModel: vm.VideoModel.String(), Disks: []apiReadDisk{}, Interfaces: []apiReadInterface{}, IPAddresses: vm.IpAddressList()}
-	if plan, err := hardware.DecodePlan(vm.AppliedPolicy); err == nil {
-		v.LibvirtHardware = &apiLibvirtMachineHardware{Presentation: plan.Presentation, Storage: plan.Storage, Firmware: plan.Firmware, Profile: plan.Profile, Version: plan.Version, Devices: plan.Devices, Applied: plan.Platform(), GuestSystem: plan.GuestSystem, CPU: plan.CPU, SimpleCPUTopology: plan.SimpleCPUTopology}
-	}
-	if len(vm.ObservedBackend) > 0 {
-		var observed hardware.ObservedHardware
-		if json.Unmarshal(vm.ObservedBackend, &observed) == nil {
-			v.LibvirtObserved = &observed
+	if kind == compute.LibvirtBackendKind {
+		if plan, err := hardware.DecodePlan(vm.AppliedPolicy); err == nil {
+			v.LibvirtHardware = &apiLibvirtMachineHardware{Presentation: plan.Presentation, Storage: plan.Storage, Firmware: plan.Firmware, Profile: plan.Profile, Version: plan.Version, Devices: plan.Devices, Applied: plan.Platform(), GuestSystem: plan.GuestSystem, CPU: plan.CPU, SimpleCPUTopology: plan.SimpleCPUTopology}
+		}
+		if len(vm.ObservedBackend) > 0 {
+			var observed hardware.ObservedHardware
+			if json.Unmarshal(vm.ObservedBackend, &observed) == nil {
+				v.LibvirtObserved = &observed
+			}
 		}
 	}
 	if vm.Cpupin != nil {
@@ -208,14 +210,16 @@ type apiImageDefaults struct {
 	Initialization string `json:"initialization,omitempty" enum:"none,nocloud,openstack"`
 }
 
-func (e *Environ) machineDTO(vm *compute.VirtualMachine) apiVM {
-	d := vmDTO(vm)
+func (e *Environ) machineDTO(cloudID string, vm *compute.VirtualMachine) apiVM {
+	configured, _ := e.backends.Get(cloudID)
+	d := vmDTO(configured.Kind, vm)
 	d.NamespaceID, d.BackendName = vm.NamespaceID, vm.Name
 	if vm.Label != "" {
 		d.Name = vm.Label
 	}
-	d.Managed = e.clouds == nil || vm.Metadata != nil
-	if e.vms != nil {
+	libvirt := configured.Kind == compute.LibvirtBackendKind
+	d.Managed = !libvirt || vm.Metadata != nil
+	if libvirt && e.vms != nil {
 		if backend, ok := e.vms.VirtualMachineRepository.(compute.BackendMachineRepository); ok && backend.ValidateAppliedPolicy(vm) != nil {
 			d.Managed = false
 		}
@@ -223,7 +227,6 @@ func (e *Environ) machineDTO(vm *compute.VirtualMachine) apiVM {
 	d.AdoptionRequired = !d.Managed
 	if vm.Metadata != nil {
 		m := vm.Metadata
-		d.Cloud = m.Cloud
 		d.Zone = m.Zone
 		d.InstanceType = m.InstanceType
 		d.Image = m.Image
@@ -231,11 +234,11 @@ func (e *Environ) machineDTO(vm *compute.VirtualMachine) apiVM {
 	} else {
 		d.MemoryRequestBytes = vm.Memory.Bytes()
 	}
+	d.Cloud = cloudID
 	// Resource routes follow the host's current cloud and zone; allocation
 	// metadata remains an applied snapshot and may predate catalog changes.
-	if e.clouds != nil {
-		if c, h, err := e.clouds.ForNode(vm.NodeId); err == nil {
-			d.Cloud = c.ID
+	if libvirt && e.clouds != nil {
+		if _, h, err := e.clouds.ForHost(cloudID, vm.NodeId); err == nil {
 			d.Zone = h.Zone
 		}
 	}

@@ -60,9 +60,9 @@ func (r *locatorBackend) List(o VirtualMachineListOptions) ([]*VirtualMachine, e
 	}
 	return result, nil
 }
-func locatorFixture() (*CloudService, *locatorBackend) {
+func locatorFixture() (*LibvirtCloudService, *locatorBackend) {
 	r := &locatorBackend{machines: map[string]VirtualMachine{"a/id": {Id: "id", Name: "same-name", NodeId: "a", State: StateRunning}}, failed: map[string]bool{}}
-	s := &CloudService{Definitions: []Cloud{{ID: "c", Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}, {ID: "other", Hosts: []CloudHost{{Node: "outside"}}}}, VMs: NewVirtualMachineService(r)}
+	s := &LibvirtCloudService{Definitions: []LibvirtCloud{{Cloud: Cloud{ID: "c"}, Hosts: []CloudHost{{Node: "a"}, {Node: "b"}}}, {Cloud: Cloud{ID: "other"}, Hosts: []CloudHost{{Node: "outside"}}}}, VMs: NewVirtualMachineService(r)}
 	return s, r
 }
 

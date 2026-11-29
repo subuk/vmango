@@ -52,7 +52,7 @@ type VirtualMachineManagerCreatedVolumeParams struct {
 type VirtualMachineManager struct {
 	creationBindings map[string]json.RawMessage
 	appliedPolicies  map[string]json.RawMessage
-	Clouds           *CloudService
+	Clouds           *LibvirtCloudService
 	createMu         *sync.Mutex
 	createOnce       sync.Once
 	images           *ImageService

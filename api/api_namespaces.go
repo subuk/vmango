@@ -89,7 +89,7 @@ func (e *Environ) getWorkloadMachine(ctx context.Context, cloud, id string) (*co
 	if e.workloads == nil {
 		return nil, compute.ErrUnavailable
 	}
-	return e.workloads.Machine(compute.WorkloadContext{Namespace: requestNamespace(ctx), Cloud: cloud}, id)
+	return e.workloads.Machine(ctx, compute.WorkloadContext{Namespace: requestNamespace(ctx), Cloud: cloud}, id)
 }
 func (e *Environ) getWorkloadVolume(ctx context.Context, cloud, id string) (*compute.Volume, error) {
 	if e.workloads == nil {
@@ -133,28 +133,30 @@ func (e *Environ) registerNamespaces(api huma.API) {
 		return &apiResult[tasks.Task]{Body: t}, taskError(err)
 	})
 	registerAPI(api, "GET", "/administration/clouds/{cloud}/machines", "administration-machines", "Inspect cloud machines across namespaces", func(ctx context.Context, in *apiCloudInput) (*apiResult[apiMachineList], error) {
-		if e.clouds == nil {
-			return nil, apiError(compute.ErrNotFound)
+		b, err := e.backends.Get(in.Cloud)
+		if err != nil {
+			return nil, apiError(err)
 		}
-		list, err := e.clouds.ListMachines(ctx, in.Cloud)
+		list, err := b.Backend.ListMachines(ctx, in.Cloud)
 		if err != nil {
 			return nil, apiError(err)
 		}
 		out := apiMachineList{Items: []apiVM{}, UnavailableHosts: list.UnavailableHosts}
 		for _, vm := range list.Machines {
-			out.Items = append(out.Items, e.machineDTO(vm))
+			out.Items = append(out.Items, e.machineDTO(in.Cloud, vm))
 		}
 		return &apiResult[apiMachineList]{Body: out}, nil
 	})
 	registerAPI(api, "GET", "/administration/clouds/{cloud}/machines/{vm}", "administration-machine", "Inspect machine across namespaces", func(ctx context.Context, in *apiVMInput) (*apiResult[apiVMDetail], error) {
-		if e.clouds == nil {
-			return nil, apiError(compute.ErrNotFound)
-		}
-		vm, err := e.clouds.GetMachine(ctx, in.Cloud, in.VM)
+		b, err := e.backends.Get(in.Cloud)
 		if err != nil {
 			return nil, apiError(err)
 		}
-		return &apiResult[apiVMDetail]{Body: apiVMDetail{APIVMFields: e.machineDTO(vm)}}, nil
+		vm, err := b.Backend.GetMachine(ctx, in.Cloud, in.VM)
+		if err != nil {
+			return nil, apiError(err)
+		}
+		return &apiResult[apiVMDetail]{Body: apiVMDetail{APIVMFields: e.machineDTO(in.Cloud, vm)}}, nil
 	})
 	registerAPI(api, "GET", "/administration/clouds/{cloud}/volumes", "administration-volumes", "Inspect cloud volumes across namespaces", func(ctx context.Context, in *apiCloudVolumesInput) (*apiResult[apiVolumeList], error) {
 		if e.clouds == nil {
@@ -213,7 +215,7 @@ func (e *Environ) assignmentPreview(ctx context.Context, cloud string, ids []str
 	}
 	out := apiAssignmentPreview{Machines: []apiVM{}, Volumes: []apiVolume{}}
 	for _, vm := range p.Machines {
-		out.Machines = append(out.Machines, e.machineDTO(vm))
+		out.Machines = append(out.Machines, e.machineDTO(cloud, vm))
 	}
 	for _, v := range p.Volumes {
 		out.Volumes = append(out.Volumes, e.volumeDTO(v))

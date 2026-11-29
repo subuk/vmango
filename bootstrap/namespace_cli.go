@@ -139,8 +139,8 @@ func newNamespaceRuntime(cfg *config.Config) (_ *namespaceRuntime, err error) {
 	vms := compute.NewVirtualMachineService(r.VMRepository)
 	volumes := compute.NewVolumeService(libvirt.NewVolumeRepository(pool, settings, policies, zerolog.Nop()))
 	volumes.Ownership = ownership
-	cloudService := &compute.CloudService{Definitions: clouds, VMs: vms, Volumes: volumes}
-	r.Workload = &compute.WorkloadService{Namespaces: r.Namespaces, Clouds: cloudService, Assignments: assignments, Scopes: scopes}
+	cloudService := &compute.LibvirtCloudService{Definitions: clouds, VMs: vms, Volumes: volumes}
+	r.Workload = &compute.WorkloadService{Namespaces: r.Namespaces, Backends: cloudService.Registry(nil), Libvirt: cloudService, Assignments: assignments, Scopes: scopes}
 	return r, nil
 }
 

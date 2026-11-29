@@ -7,10 +7,11 @@ import (
 )
 
 // WorkloadService enforces workload membership independently of transport.
-// Clouds retains the unfiltered inventory used for shared capacity and inspection.
+// Libvirt supports the host-local volume and assignment operations.
 type WorkloadService struct {
+	Backends    CloudRegistry
 	Namespaces  *NamespaceService
-	Clouds      *CloudService
+	Libvirt     *LibvirtCloudService
 	Assignments VolumeAssignmentRepository
 	Scopes      map[string]string
 }
@@ -36,15 +37,12 @@ func (s *WorkloadService) CheckMachine(c WorkloadContext, vm *VirtualMachine, un
 	if err := s.Namespaces.Admit(c.Namespace, c.Cloud); err != nil {
 		return err
 	}
-	if _, _, err := s.Clouds.ForHost(c.Cloud, vm.NodeId); err != nil {
+	b, err := s.Backends.Get(c.Cloud)
+	if err != nil {
 		return err
 	}
-	if repo, ok := s.Clouds.VMs.VirtualMachineRepository.(MachineNamespaceRepository); ok {
-		id, label, err := repo.GetNamespace(vm.Id, vm.NodeId)
-		if err != nil {
-			return err
-		}
-		vm.NamespaceID, vm.Label = id, label
+	if err := b.Backend.ReadMachineMembership(c.Cloud, vm); err != nil {
+		return err
 	}
 	if vm.NamespaceID != c.Namespace && !(unassigned && vm.NamespaceID == "") {
 		return ErrNotFound
@@ -55,7 +53,7 @@ func (s *WorkloadService) CheckVolume(c WorkloadContext, v *Volume, unassigned b
 	if err := s.Namespaces.Admit(c.Namespace, c.Cloud); err != nil {
 		return err
 	}
-	if _, _, err := s.Clouds.ForHost(c.Cloud, v.NodeId); err != nil {
+	if _, _, err := s.Libvirt.ForHost(c.Cloud, v.NodeId); err != nil {
 		return err
 	}
 	if err := s.ReadVolume(v); err != nil {
@@ -71,7 +69,7 @@ func (s *WorkloadService) CheckGraph(c WorkloadContext, vm *VirtualMachine, unas
 		return err
 	}
 	for _, d := range vm.Volumes {
-		v, err := s.Clouds.Volumes.Get(d.Path, vm.NodeId)
+		v, err := s.Libvirt.Volumes.Get(d.Path, vm.NodeId)
 		if err != nil {
 			return err
 		}
@@ -84,8 +82,38 @@ func (s *WorkloadService) CheckGraph(c WorkloadContext, vm *VirtualMachine, unas
 	}
 	return nil
 }
-func (s *WorkloadService) Machine(c WorkloadContext, id string) (*VirtualMachine, error) {
-	vm, err := s.Clouds.GetMachine(context.Background(), c.Cloud, id)
+
+// ListMachines filters the backend's inventory snapshot without modifying it.
+func (s *WorkloadService) ListMachines(ctx context.Context, c WorkloadContext) (MachineList, error) {
+	if err := s.Namespaces.Admit(c.Namespace, c.Cloud); err != nil {
+		return MachineList{}, err
+	}
+	b, err := s.Backends.Get(c.Cloud)
+	if err != nil {
+		return MachineList{}, err
+	}
+	list, err := b.Backend.ListMachines(ctx, c.Cloud)
+	if err != nil {
+		return MachineList{}, err
+	}
+	visible := make([]*VirtualMachine, 0, len(list.Machines))
+	for _, vm := range list.Machines {
+		if vm.NamespaceID == c.Namespace {
+			visible = append(visible, vm)
+		}
+	}
+	list.Machines = visible
+	return list, nil
+}
+func (s *WorkloadService) Machine(ctx context.Context, c WorkloadContext, id string) (*VirtualMachine, error) {
+	if err := s.Namespaces.Admit(c.Namespace, c.Cloud); err != nil {
+		return nil, err
+	}
+	b, err := s.Backends.Get(c.Cloud)
+	if err != nil {
+		return nil, err
+	}
+	vm, err := b.Backend.GetMachine(ctx, c.Cloud, id)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +123,7 @@ func (s *WorkloadService) Machine(c WorkloadContext, id string) (*VirtualMachine
 	return vm, nil
 }
 func (s *WorkloadService) Volume(c WorkloadContext, id string) (*Volume, error) {
-	v, err := s.Clouds.GetVolume(c.Cloud, id)
+	v, err := s.Libvirt.GetVolume(c.Cloud, id)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +160,7 @@ func (s *WorkloadService) PreviewAssignment(c WorkloadContext, ids []string, dis
 			return nil
 		}
 		seen[key] = true
-		v, err := s.Clouds.Volumes.Get(path, node)
+		v, err := s.Libvirt.Volumes.Get(path, node)
 		if err != nil {
 			return err
 		}
@@ -144,7 +172,7 @@ func (s *WorkloadService) PreviewAssignment(c WorkloadContext, ids []string, dis
 		return nil
 	}
 	for _, id := range ids {
-		vm, err := s.Clouds.GetMachine(context.Background(), c.Cloud, id)
+		vm, err := s.Libvirt.GetMachine(context.Background(), c.Cloud, id)
 		if err != nil {
 			return p, err
 		}
@@ -240,7 +268,7 @@ func (s *WorkloadService) ApplyAssignmentWithEffects(p AssignmentPlan, effect fu
 	if err != nil {
 		return err
 	}
-	repo, _ := s.Clouds.VMs.VirtualMachineRepository.(MachineNamespaceRepository)
+	repo, _ := s.Libvirt.VMs.VirtualMachineRepository.(MachineNamespaceRepository)
 	for _, v := range current.Volumes {
 		if err = s.Assignments.Put(v, s.Scopes[v.NodeId], VolumeAssignment{NamespaceID: p.Context.Namespace, Label: volumeLabel(v), OwnerVM: v.OwnerVM}); err != nil {
 			return err
@@ -267,7 +295,11 @@ func (s *WorkloadService) CheckMachineLabel(c WorkloadContext, label, except str
 	if !ValidResourceLabel(label) {
 		return invalid("name", "invalid display label")
 	}
-	list, err := s.Clouds.ListMachines(context.Background(), c.Cloud)
+	b, err := s.Backends.Get(c.Cloud)
+	if err != nil {
+		return err
+	}
+	list, err := b.Backend.ListMachines(context.Background(), c.Cloud)
 	if err != nil {
 		return err
 	}
@@ -285,7 +317,7 @@ func (s *WorkloadService) CheckVolumeLabel(c WorkloadContext, node, pool, label,
 	if !ValidResourceLabel(label) {
 		return invalid("name", "invalid display label")
 	}
-	inventory, err := s.Clouds.Volumes.ListInventory(VolumeListOptions{NodeIds: []string{node}, PoolNames: []string{pool}})
+	inventory, err := s.Libvirt.Volumes.ListInventory(VolumeListOptions{NodeIds: []string{node}, PoolNames: []string{pool}})
 	if err != nil {
 		return err
 	}
@@ -346,7 +378,7 @@ func (s *WorkloadService) validateAssignment(p AssignmentPlan) (AssignmentPlan, 
 			}
 		}
 	}
-	_, ok := s.Clouds.VMs.VirtualMachineRepository.(MachineNamespaceRepository)
+	_, ok := s.Libvirt.VMs.VirtualMachineRepository.(MachineNamespaceRepository)
 	if len(current.Machines) > 0 && !ok {
 		return AssignmentPlan{}, ErrUnavailable
 	}

@@ -9,8 +9,9 @@ import (
 	"sync"
 )
 
-type CloudService struct {
-	Definitions []Cloud
+type LibvirtCloudService struct {
+	Scheduler   LibvirtScheduler
+	Definitions []LibvirtCloud
 	Nodes       *NodeService
 	VMs         *VirtualMachineService
 	Pools       *VolumePoolService
@@ -35,7 +36,7 @@ type StorageAvailability struct {
 
 // Storage availability is independent of boot image compatibility: standalone
 // volumes remain usable even when no image can boot in a particular zone.
-func (s *CloudService) StorageAvailability(c Cloud) ([]StorageAvailability, error) {
+func (s *LibvirtCloudService) StorageAvailability(c LibvirtCloud) ([]StorageAvailability, error) {
 	byZone := map[string]map[string]bool{}
 	for _, h := range c.Hosts {
 		pools, err := s.Pools.List(VolumePoolListOptions{NodeIds: []string{h.Node}})
@@ -68,7 +69,7 @@ func (s *CloudService) StorageAvailability(c Cloud) ([]StorageAvailability, erro
 
 // Offers filters catalog choices using observed architecture and launch
 // capabilities. It does not download images or reserve transient free capacity.
-func (s *CloudService) Offers(c Cloud) ([]CloudOffer, error) {
+func (s *LibvirtCloudService) Offers(c LibvirtCloud) ([]CloudOffer, error) {
 	result := []CloudOffer{}
 	for _, h := range c.Hosts {
 		_, err := s.Nodes.Get(h.Node, NodeGetOptions{NoPins: true})
@@ -177,16 +178,16 @@ func (s *CloudService) Offers(c Cloud) ([]CloudOffer, error) {
 	return result, nil
 }
 
-func (s *CloudService) Get(id string) (Cloud, error) {
+func (s *LibvirtCloudService) Get(id string) (LibvirtCloud, error) {
 	for _, c := range s.Definitions {
 		if c.ID == id {
 			return c, nil
 		}
 	}
-	return Cloud{}, ErrNotFound
+	return LibvirtCloud{}, ErrNotFound
 }
 
-func (s *CloudService) ListVolumes(cloudID string, attachable bool, hostFilter ...string) (VolumeInventory, error) {
+func (s *LibvirtCloudService) ListVolumes(cloudID string, attachable bool, hostFilter ...string) (VolumeInventory, error) {
 	c, err := s.Get(cloudID)
 	if err != nil {
 		return VolumeInventory{}, err
@@ -232,28 +233,28 @@ func (s *CloudService) ListVolumes(cloudID string, attachable bool, hostFilter .
 	}
 	return result, nil
 }
-func (s *CloudService) ForNode(node string) (Cloud, CloudHost, error) {
+func (s *LibvirtCloudService) ForNode(node string) (LibvirtCloud, CloudHost, error) {
 	for _, c := range s.Definitions {
 		if h, ok := c.Host(node); ok {
 			return c, h, nil
 		}
 	}
-	return Cloud{}, CloudHost{}, fmt.Errorf("%w: host is not assigned to a cloud", ErrInvalid)
+	return LibvirtCloud{}, CloudHost{}, fmt.Errorf("%w: host is not assigned to a cloud", ErrInvalid)
 }
 
 // ForHost resolves an observed host only within the requested cloud.
-func (s *CloudService) ForHost(cloudID, node string) (Cloud, CloudHost, error) {
+func (s *LibvirtCloudService) ForHost(cloudID, node string) (LibvirtCloud, CloudHost, error) {
 	c, err := s.Get(cloudID)
 	if err != nil {
-		return Cloud{}, CloudHost{}, err
+		return LibvirtCloud{}, CloudHost{}, err
 	}
 	h, ok := c.Host(node)
 	if !ok {
-		return Cloud{}, CloudHost{}, ErrNotFound
+		return LibvirtCloud{}, CloudHost{}, ErrNotFound
 	}
 	return c, h, nil
 }
-func (s *CloudService) Inventory(c Cloud) ([]HostInventory, error) {
+func (s *LibvirtCloudService) Inventory(c LibvirtCloud) ([]HostInventory, error) {
 	reads, failures := visitCloudHosts(c, func(host CloudHost) (HostInventory, error) {
 		node, err := s.Nodes.Get(host.Node, NodeGetOptions{NoPins: true})
 		if err != nil {
@@ -280,7 +281,7 @@ func (s *CloudService) Inventory(c Cloud) ([]HostInventory, error) {
 	}
 	return result, nil
 }
-func (s *CloudService) ValidateCreate(c Cloud, spec MachineCreateSpec) error {
+func (s *LibvirtCloudService) ValidateCreate(c LibvirtCloud, spec MachineCreateSpec) error {
 	if err := ValidateCloudInitUserData(spec.UserData); err != nil {
 		return err
 	}
@@ -368,11 +369,11 @@ func addStorage(required map[string]uint64, pool string, bytes uint64) error {
 	return nil
 }
 
-func (s *CloudService) ResolveCreate(c Cloud, spec MachineCreateSpec, images *ImageService, inventory []HostInventory, bindings ...map[string]json.RawMessage) (InfrastructureCommand, error) {
+func (s *LibvirtCloudService) ResolveCreate(c LibvirtCloud, spec MachineCreateSpec, images *ImageService, inventory []HostInventory, bindings ...map[string]json.RawMessage) (InfrastructureCommand, error) {
 	return s.resolveCreate(s.Manager, c, spec, images, inventory, bindings...)
 }
 
-func (s *CloudService) resolveCreate(manager *VirtualMachineManager, c Cloud, spec MachineCreateSpec, images *ImageService, inventory []HostInventory, bindings ...map[string]json.RawMessage) (InfrastructureCommand, error) {
+func (s *LibvirtCloudService) resolveCreate(manager *VirtualMachineManager, c LibvirtCloud, spec MachineCreateSpec, images *ImageService, inventory []HostInventory, bindings ...map[string]json.RawMessage) (InfrastructureCommand, error) {
 	t, err := c.InstanceType(spec.InstanceType)
 	if err != nil {
 		return InfrastructureCommand{}, err
@@ -405,7 +406,7 @@ func (s *CloudService) resolveCreate(manager *VirtualMachineManager, c Cloud, sp
 					return InfrastructureCommand{}, fmt.Errorf("machine name already exists on host")
 				}
 			}
-			fit, err := Fit(i, t, "")
+			fit, err := s.Scheduler.Fit(i, t, "")
 			if err != nil {
 				return InfrastructureCommand{}, err
 			}
@@ -530,7 +531,7 @@ func (s *CloudService) resolveCreate(manager *VirtualMachineManager, c Cloud, sp
 		}
 		commands[h.Node] = command
 	}
-	host, err := choose(candidates)
+	host, err := s.Scheduler.Choose(candidates)
 	if err != nil {
 		return InfrastructureCommand{}, invalid("placement", "No suitable host: "+strings.Join(reasons, "; "))
 	}

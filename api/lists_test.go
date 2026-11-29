@@ -47,7 +47,7 @@ func (r *listMachines) List(options compute.VirtualMachineListOptions) ([]*compu
 func TestCloudListsScopeHostsAndReportFailures(t *testing.T) {
 	nodes := compute.NewNodeService(&listNodes{nodes: []string{"a", "b"}})
 	repo := &listMachines{}
-	manager := &compute.VirtualMachineManager{Clouds: &compute.CloudService{Definitions: []compute.Cloud{{ID: "local", Hosts: []compute.CloudHost{{Node: "a"}, {Node: "b"}}}}}}
+	manager := &compute.VirtualMachineManager{Clouds: &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "local"}, Hosts: []compute.CloudHost{{Node: "a"}, {Node: "b"}}}}}}
 	h := newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, nil, nodes, nil, compute.NewVirtualMachineService(repo), manager, nil)
 	w := apiRequest(h, "GET", "/api/v1/clouds/local/machines", "", true)
 	sort.Strings(repo.nodes)
@@ -89,9 +89,9 @@ func TestMachineReadsUseCurrentHostCloudAndZone(t *testing.T) {
 				vm.Metadata = &compute.MachineMetadata{Cloud: storedCloud, Zone: "old-zone", InstanceType: "retired-type", Image: "retired-image", CPURequest: 4, MemoryRequestBytes: 16 << 30}
 			}
 			repo := &apiVMRepo{vm: vm}
-			clouds := &compute.CloudService{Definitions: []compute.Cloud{
-				{ID: "lanst", Hosts: []compute.CloudHost{{Node: "lanst", Zone: "ber1"}}},
-				{ID: "other", Hosts: []compute.CloudHost{{Node: "other-host", Zone: "other-zone"}}},
+			clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{
+				{Cloud: compute.Cloud{ID: "lanst"}, Hosts: []compute.CloudHost{{Node: "lanst", Zone: "ber1"}}},
+				{Cloud: compute.Cloud{ID: "other"}, Hosts: []compute.CloudHost{{Node: "other-host", Zone: "other-zone"}}},
 			}}
 			h := newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, nil, nil, nil, compute.NewVirtualMachineService(repo), &compute.VirtualMachineManager{Clouds: clouds}, nil)
 			for _, path := range []string{"/api/v1/clouds/lanst/machines", "/api/v1/clouds/lanst/machines/vm"} {
@@ -143,7 +143,7 @@ func TestMachineReadsUseCurrentHostCloudAndZone(t *testing.T) {
 
 func TestReadModelKeepsInterfaceAddressesPinningAndKeyAvailability(t *testing.T) {
 	v := &compute.VirtualMachine{Memory: compute.NewSize(1, compute.SizeUnitG), Graphic: compute.VirtualMachineGraphic{Listen: "127.0.0.1"}, Interfaces: []*compute.VirtualMachineAttachedInterface{{NetworkName: "default", Mac: "52:54:00:12:34:56", IpAddressList: []string{"192.0.2.4"}}}, Cpupin: &compute.VirtualMachineCpuPin{Emulator: []uint{3}, Vcpus: map[uint][]uint{2: {4}, 0: {1, 2}}}}
-	d := vmDTO(v)
+	d := vmDTO(compute.LibvirtBackendKind, v)
 	raw, err := json.Marshal(d)
 	if err != nil {
 		t.Fatal(err)
@@ -164,7 +164,7 @@ func TestReadModelKeepsInterfaceAddressesPinningAndKeyAvailability(t *testing.T)
 		t.Fatal("pin identity changed on sorting")
 	}
 	v.Config = &compute.VirtualMachineConfig{}
-	if vmDTO(v).ConfiguredKeys == nil {
+	if vmDTO(compute.LibvirtBackendKind, v).ConfiguredKeys == nil {
 		t.Fatal("known-empty keys became unknown")
 	}
 	problem := apiError(&compute.ProvisioningError{Stage: "save", Cause: &compute.ValidationError{Field: "memory_bytes", Message: "Safe validation message"}})

@@ -33,11 +33,11 @@ func (e *Execution) Protect(refs []ResourceRef) error {
 		e.persistenceFailed = true
 		return err
 	}
-	namespace := store.Records[e.id].Task.NamespaceID
+	task := store.Records[e.id].Task
 	delete(store.Records, e.id)
-	locks := e.service.lockRefs(refs)
+	locks := e.service.lockRefs(task.CloudID, refs)
 	if c := conflict(store, locks); c != nil {
-		return scopedConflict(store, c, namespace)
+		return scopedConflict(store, c, task.NamespaceID)
 	}
 	err = e.service.change(e.id, func(rec *Record) error {
 		rec.Task.Resources = unique(append(rec.Task.Resources, refs...))
@@ -65,7 +65,7 @@ func (e *Execution) AcceptPlan(command Command) error {
 		return ErrInvalid
 	}
 	delete(store.Records, e.id)
-	locks := e.service.lockRefs(command.Resources)
+	locks := e.service.lockRefs(command.CloudID, command.Resources)
 	if c := conflict(store, locks); c != nil {
 		return scopedConflict(store, c, command.NamespaceID)
 	}

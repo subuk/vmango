@@ -27,12 +27,16 @@ func (e *Environ) cloudScopeGuard(next http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if e.clouds == nil {
+			if e.backends == nil {
 				writeAPIProblem(w, 404, "Cloud not found.")
 				return
 			}
-			_, err := e.clouds.Get(cloud)
+			_, err := e.backends.Get(cloud)
 			if node := vars["node"]; err == nil && node != "" {
+				if e.clouds == nil {
+					writeAPIProblem(w, 404, "Cloud resource not found.")
+					return
+				}
 				_, _, err = e.clouds.ForHost(cloud, node)
 			}
 			if err != nil {

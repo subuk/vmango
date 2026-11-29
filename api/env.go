@@ -20,12 +20,13 @@ import (
 var AppVersion string
 
 type Environ struct {
+	backends           compute.CloudRegistry
 	hardwareProfiles   map[string]map[string]hardware.Profile
 	imageProfiles      map[string]map[string]string
 	namespaces         *compute.NamespaceService
 	workloads          *compute.WorkloadService
 	administration     *compute.AdministrationService
-	clouds             *compute.CloudService
+	clouds             *compute.LibvirtCloudService
 	cloudInitTemplates *compute.CloudInitTemplateService
 	logger             zerolog.Logger
 	router             *mux.Router
@@ -89,9 +90,15 @@ func New(cfg *config.Config, logger zerolog.Logger,
 	}
 	if vmanager != nil {
 		env.clouds = vmanager.Clouds
+		if env.clouds != nil {
+			env.backends = env.clouds.Registry(nil)
+		}
 	}
 	if len(services) > 0 {
 		env.workloads = services[0].Workloads
+		if env.workloads != nil && env.workloads.Backends != nil {
+			env.backends = env.workloads.Backends
+		}
 		env.namespaces = services[0].Namespaces
 		env.administration = services[0].Administration
 		env.cloudInitTemplates = services[0].CloudInitTemplates

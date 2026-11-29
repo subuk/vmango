@@ -3,7 +3,7 @@ package compute
 import "sync"
 
 // visitCloudHosts bounds independent backend reads and preserves configured order.
-func visitCloudHosts[T any](c Cloud, read func(CloudHost) (T, error)) ([]T, []error) {
+func visitCloudHosts[T any](c LibvirtCloud, read func(CloudHost) (T, error)) ([]T, []error) {
 	results, failures := make([]T, len(c.Hosts)), make([]error, len(c.Hosts))
 	jobs := make(chan int)
 	var wg sync.WaitGroup
@@ -26,7 +26,7 @@ func visitCloudHosts[T any](c Cloud, read func(CloudHost) (T, error)) ([]T, []er
 
 // Discover preserves configured catalogs even when some backend reads fail.
 // Offers and storage availability include only successfully checked hosts.
-func (s *CloudService) Discover(c Cloud) ([]CloudOffer, []StorageAvailability, []string) {
+func (s *LibvirtCloudService) Discover(c LibvirtCloud) ([]CloudOffer, []StorageAvailability, []string) {
 	type hostCatalog struct {
 		offers  []CloudOffer
 		storage []StorageAvailability

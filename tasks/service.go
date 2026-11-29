@@ -64,9 +64,9 @@ func (s *Service) signal() {
 	}
 }
 
-func (s *Service) lockRefs(refs []ResourceRef) []ResourceRef {
+func (s *Service) lockRefs(cloud string, refs []ResourceRef) []ResourceRef {
 	if resolver, ok := s.handler.(LockResolver); ok {
-		return unique(resolver.LockRefs(refs))
+		return unique(resolver.LockRefs(cloud, refs))
 	}
 	return unique(refs)
 }
@@ -105,7 +105,7 @@ func (s *Service) Submit(who Identity, key string, command Command) (Task, error
 			return rec.Task, nil
 		}
 	}
-	if c := conflict(store, s.lockRefs(command.Resources)); c != nil {
+	if c := conflict(store, s.lockRefs(command.CloudID, command.Resources)); c != nil {
 		return Task{}, scopedConflict(store, c, command.NamespaceID)
 	}
 	command, err = s.handler.Prepare(command)
@@ -113,13 +113,13 @@ func (s *Service) Submit(who Identity, key string, command Command) (Task, error
 		return Task{}, err
 	}
 	command.Resources = unique(command.Resources)
-	if c := conflict(store, s.lockRefs(command.Resources)); c != nil {
+	if c := conflict(store, s.lockRefs(command.CloudID, command.Resources)); c != nil {
 		return Task{}, scopedConflict(store, c, command.NamespaceID)
 	}
 	now := time.Now().UTC()
 	task := Task{NamespaceID: command.NamespaceID, CloudID: command.CloudID, ID: uuid.NewString(), Kind: command.Kind, State: Queued, Initiator: who, CreatedAt: now, Resources: command.Resources, Stages: []Stage{}, Transitions: []Transition{{State: Queued, At: now}}, Effects: []Effect{}, BlocksResources: true}
 	err = s.repo.Update(func(state *Store) error {
-		state.Records[task.ID] = Record{Task: task, Payload: command.Payload, Locks: s.lockRefs(command.Resources), KeyHash: keyHash, Fingerprint: fingerprint, ExecutionGroups: command.ExecutionGroups}
+		state.Records[task.ID] = Record{BackendKind: command.BackendKind, Task: task, Payload: command.Payload, Locks: s.lockRefs(command.CloudID, command.Resources), KeyHash: keyHash, Fingerprint: fingerprint, ExecutionGroups: command.ExecutionGroups}
 		return nil
 	})
 	if err != nil {
@@ -300,7 +300,7 @@ func (s *Service) recoverInterrupted() error {
 		for id, rec := range store.Records {
 			if !rec.Task.State.Terminal() {
 				if validator, ok := s.handler.(CommandCompatibility); ok {
-					command := Command{NamespaceID: rec.Task.NamespaceID, CloudID: rec.Task.CloudID, Kind: rec.Task.Kind, Payload: rec.Payload}
+					command := Command{BackendKind: rec.BackendKind, NamespaceID: rec.Task.NamespaceID, CloudID: rec.Task.CloudID, Kind: rec.Task.Kind, Payload: rec.Payload}
 					if err := validator.CheckCommandCompatibility(command); err != nil {
 						// A failed upgrade boundary is not a rollback. Keep all
 						// recorded effects and fence any possibly started work.
@@ -421,7 +421,7 @@ func (s *Service) execute(ctx context.Context, rec Record) {
 				err = errors.New("executor panicked; inspect resource state before retrying")
 			}
 		}()
-		return s.handler.Execute(ctx, Command{NamespaceID: rec.Task.NamespaceID, CloudID: rec.Task.CloudID, Kind: rec.Task.Kind, Payload: rec.Payload, Resources: rec.Task.Resources}, e)
+		return s.handler.Execute(ctx, Command{BackendKind: rec.BackendKind, NamespaceID: rec.Task.NamespaceID, CloudID: rec.Task.CloudID, Kind: rec.Task.Kind, Payload: rec.Payload, Resources: rec.Task.Resources}, e)
 	}()
 	s.mu.Lock()
 	defer s.mu.Unlock()

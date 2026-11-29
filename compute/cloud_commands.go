@@ -17,7 +17,7 @@ type CloudVolumeSpec struct {
 }
 
 func (h *CommandHandler) prepareCloud(command tasks.Command, c InfrastructureCommand) (tasks.Command, InfrastructureCommand, error) {
-	var cloud Cloud
+	var cloud LibvirtCloud
 	var err error
 	if c.CloudID != "" {
 		cloud, err = h.Clouds.Get(c.CloudID)
@@ -333,7 +333,7 @@ func (h *CommandHandler) prepareCloud(command tasks.Command, c InfrastructureCom
 	command.Payload, err = json.Marshal(c)
 	return command, c, err
 }
-func mustHost(c Cloud, node string) CloudHost { h, _ := c.Host(node); return h }
+func mustHost(c LibvirtCloud, node string) CloudHost { h, _ := c.Host(node); return h }
 func (h *CommandHandler) checkCloudMutation(kind string, c *InfrastructureCommand) error {
 	if c.CloudID == "" {
 		return invalid("cloud", "This queued command predates the cloud catalog. Inspect its task and submit a new cloud command.")
@@ -645,7 +645,7 @@ func (h *CommandHandler) executeCloud(ctx context.Context, command tasks.Command
 		for _, i := range inventory {
 			if i.Host.Node == c.Node {
 				found = true
-				if _, err := Fit(i, t, vm.Id); err != nil {
+				if _, err := h.Clouds.Scheduler.Fit(i, t, vm.Id); err != nil {
 					return err
 				}
 			}

@@ -20,7 +20,7 @@ type AdministrationObservations struct {
 	VMs             *compute.VirtualMachineService
 	Volumes         *compute.VolumeService
 	Images          *compute.ImageService
-	Clouds          *compute.CloudService
+	Clouds          *compute.LibvirtCloudService
 }
 
 var administrationURL = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s<>"']+`)

@@ -12,7 +12,7 @@ import (
 // ForNamespace binds every repository operation to an explicit workload context.
 // The original service remains the infrastructure view used for shared capacity.
 func (s *VirtualMachineService) ForNamespace(c WorkloadContext, workload *WorkloadService) (*VirtualMachineService, error) {
-	if workload == nil || workload.Clouds == nil || workload.Assignments == nil {
+	if workload == nil || workload.Libvirt == nil || workload.Assignments == nil {
 		return nil, ErrUnavailable
 	}
 	if err := workload.Namespaces.Admit(c.Namespace, c.Cloud); err != nil {
@@ -22,7 +22,7 @@ func (s *VirtualMachineService) ForNamespace(c WorkloadContext, workload *Worklo
 }
 
 func (s *VolumeService) ForNamespace(c WorkloadContext, workload *WorkloadService) (*VolumeService, error) {
-	if workload == nil || workload.Clouds == nil || workload.Assignments == nil {
+	if workload == nil || workload.Libvirt == nil || workload.Assignments == nil {
 		return nil, ErrUnavailable
 	}
 	if err := workload.Namespaces.Admit(c.Namespace, c.Cloud); err != nil {
@@ -38,11 +38,11 @@ func (s *WorkloadService) Bind(c WorkloadContext, manager *VirtualMachineManager
 // bindWithSources permits only explicitly accepted cloud image sources to be
 // read and cloned while provisioning. It never grants attach, resize or delete.
 func (s *WorkloadService) bindWithSources(c WorkloadContext, manager *VirtualMachineManager, sources map[string]bool, ownerVM ...string) (*VirtualMachineManager, *VirtualMachineService, *VolumeService, error) {
-	vms, err := s.Clouds.VMs.ForNamespace(c, s)
+	vms, err := s.Libvirt.VMs.ForNamespace(c, s)
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	volumes, err := s.Clouds.Volumes.ForNamespace(c, s)
+	volumes, err := s.Libvirt.Volumes.ForNamespace(c, s)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -75,7 +75,7 @@ func (r *namespaceVMRepository) host(node string) error {
 	if err := r.workload.Namespaces.Admit(r.context.Namespace, r.context.Cloud); err != nil {
 		return err
 	}
-	_, _, err := r.workload.Clouds.ForHost(r.context.Cloud, node)
+	_, _, err := r.workload.Libvirt.ForHost(r.context.Cloud, node)
 	return err
 }
 
@@ -99,7 +99,7 @@ func (r *namespaceVMRepository) List(options VirtualMachineListOptions) ([]*Virt
 		return nil, err
 	}
 	if len(options.NodeIds) == 0 {
-		cloud, err := r.workload.Clouds.Get(r.context.Cloud)
+		cloud, err := r.workload.Libvirt.Get(r.context.Cloud)
 		if err != nil {
 			return nil, err
 		}
@@ -158,7 +158,7 @@ func (r *namespaceVMRepository) ValidateNew(vm *VirtualMachine) error {
 		return err
 	}
 	for _, disk := range vm.Volumes {
-		v, err := r.workload.Clouds.Volumes.Get(disk.Path, vm.NodeId)
+		v, err := r.workload.Libvirt.Volumes.Get(disk.Path, vm.NodeId)
 		if err != nil {
 			return err
 		}
@@ -234,7 +234,7 @@ func (r *namespaceVMRepository) AttachVolume(id, node string, disk *VirtualMachi
 	if _, err := r.graph(id, node); err != nil {
 		return err
 	}
-	v, err := r.workload.Clouds.Volumes.Get(disk.Path, node)
+	v, err := r.workload.Libvirt.Volumes.Get(disk.Path, node)
 	if err != nil {
 		return err
 	}
@@ -376,7 +376,7 @@ func (r *namespaceVolumeRepository) host(node string) error {
 	if err := r.workload.Namespaces.Admit(r.context.Namespace, r.context.Cloud); err != nil {
 		return err
 	}
-	_, _, err := r.workload.Clouds.ForHost(r.context.Cloud, node)
+	_, _, err := r.workload.Libvirt.ForHost(r.context.Cloud, node)
 	return err
 }
 func (r *namespaceVolumeRepository) source(node, path string) bool {
@@ -420,7 +420,7 @@ func (r *namespaceVolumeRepository) ListInventory(options VolumeListOptions) (Vo
 		return VolumeInventory{}, err
 	}
 	if len(options.NodeIds) == 0 {
-		cloud, err := r.workload.Clouds.Get(r.context.Cloud)
+		cloud, err := r.workload.Libvirt.Get(r.context.Cloud)
 		if err != nil {
 			return VolumeInventory{}, err
 		}
@@ -580,7 +580,7 @@ func (r *namespaceVolumeRepository) mutable(path, node string) (*Volume, error) 
 		return nil, err
 	}
 	if v.AttachedTo != "" {
-		vm, err := r.workload.Clouds.VMs.Get(v.AttachedTo, node)
+		vm, err := r.workload.Libvirt.VMs.Get(v.AttachedTo, node)
 		if err != nil {
 			return nil, err
 		}

@@ -149,7 +149,7 @@ func (h *templateSubmissionHandler) Prepare(command tasks.Command) (tasks.Comman
 func TestCloudInitTemplateAPIMachineSubmission(t *testing.T) {
 	cfg := apiTestConfig(t)
 	handler := &templateSubmissionHandler{}
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "local"}}}
+	clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "local"}}}}
 	h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, nil, nil, &compute.VirtualMachineManager{Clouds: clouds}, nil, testAuthService(t, cfg), newTestTaskService(t, handler))
 	if err != nil {
 		t.Fatal(err)

@@ -186,8 +186,8 @@ func TestNamespaceGuardsUseHostDependenciesWithoutExposingForeignDisks(t *testin
 	workload, rawVMs, rawVolumes, _ := scopedFixture(t)
 	inspector := safetyFixture()
 	inspector.state = StorageDependencyState{Dependencies: []VolumeDependency{{BasePath: "/pool/a", DependentPath: "/pool/b"}}, WritableDisks: map[string][]string{"a": {"/pool/a"}}}
-	workload.Clouds.VMs.Dependencies = inspector
-	workload.Clouds.Volumes.Dependencies = inspector
+	workload.Libvirt.VMs.Dependencies = inspector
+	workload.Libvirt.Volumes.Dependencies = inspector
 	_, vms, volumes, err := workload.Bind(WorkloadContext{Namespace: "a", Cloud: "cloud"}, nil)
 	if err != nil {
 		t.Fatal(err)

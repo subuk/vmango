@@ -32,7 +32,7 @@ func TestAdministrationTaskFiltersAreIndependentAndPaginated(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, nil, nil, &compute.VirtualMachineManager{Clouds: &compute.CloudService{Definitions: []compute.Cloud{{ID: "local"}}}}, nil, testAuthService(t, cfg), service)
+	h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, nil, nil, &compute.VirtualMachineManager{Clouds: &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "local"}}}}}, nil, testAuthService(t, cfg), service)
 	if err != nil {
 		t.Fatal(err)
 	}

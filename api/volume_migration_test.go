@@ -64,7 +64,7 @@ func volumeMigrationAPI(t *testing.T, repo *volumeMigrationRepo, pools *volumeMi
 	t.Helper()
 	volumes := compute.NewVolumeService(repo)
 	poolService := compute.NewVolumePoolService(pools)
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "one", Hosts: []compute.CloudHost{{Node: "a", Zone: "zone", Storage: map[string]compute.StorageBinding{"standard": {Pool: "pool", Format: compute.VolumeFormatQcow2}}}, {Node: "b", Zone: "zone"}}, StorageClasses: []compute.StorageClass{{ID: "standard", Name: "Standard"}}}, {ID: "two", Hosts: []compute.CloudHost{{Node: "c"}}}}, Volumes: volumes, Pools: poolService}
+	clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "one", StorageClasses: []compute.StorageClass{{ID: "standard", Name: "Standard"}}}, Hosts: []compute.CloudHost{{Node: "a", Zone: "zone", Storage: map[string]compute.StorageBinding{"standard": {Pool: "pool", Format: compute.VolumeFormatQcow2}}}, {Node: "b", Zone: "zone"}}}, {Cloud: compute.Cloud{ID: "two"}, Hosts: []compute.CloudHost{{Node: "c"}}}}, Volumes: volumes, Pools: poolService}
 	return newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, poolService, nil, volumes, nil, &compute.VirtualMachineManager{Clouds: clouds}, nil)
 }
 func TestFlatVolumeAPIAndDetailCatalog(t *testing.T) {
@@ -141,9 +141,17 @@ func TestFlatVolumeAPIRejectsMalformedAndWrongCloudBeforeStorage(t *testing.T) {
 }
 func TestExistingDiskInputTranslatesToUnchangedDurableAddress(t *testing.T) {
 	repo := &volumeMigrationRepo{}
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "one", Hosts: []compute.CloudHost{{Node: "a"}}}}, Volumes: compute.NewVolumeService(repo)}
+	clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "one"}, Hosts: []compute.CloudHost{{Node: "a"}}}}, Volumes: compute.NewVolumeService(repo)}
 	input := apiMachineCreate{Name: "machine", ExistingDisks: []apiExistingDisk{{VolumeID: (compute.VolumeAddress{Host: "a", Path: "/same"}).ID()}}}
-	spec, err := input.domain("one", clouds)
+	cmd, err := clouds.MachineCommand("machine.create", input.request("one"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var accepted compute.InfrastructureCommand
+	if err := json.Unmarshal(cmd.Payload, &accepted); err != nil {
+		t.Fatal(err)
+	}
+	spec := accepted.CreateSpec
 	if err != nil || !reflect.DeepEqual(spec.ExistingDisks, []compute.LocalDiskRef{{Host: "a", Path: "/same"}}) {
 		t.Fatal("durable path changed", spec, err)
 	}
@@ -202,7 +210,7 @@ func TestMachineDiskAddressCannotSelectVolumeOnAnotherHost(t *testing.T) {
 	repo := &volumeMigrationRepo{}
 	volumes := compute.NewVolumeService(repo)
 	vms := compute.NewVirtualMachineService(&volumeMachineRepo{})
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "one", Hosts: []compute.CloudHost{{Node: "a"}, {Node: "b"}}}, {ID: "two", Hosts: []compute.CloudHost{{Node: "c"}}}}, Volumes: volumes, VMs: vms}
+	clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "one"}, Hosts: []compute.CloudHost{{Node: "a"}, {Node: "b"}}}, {Cloud: compute.Cloud{ID: "two"}, Hosts: []compute.CloudHost{{Node: "c"}}}}, Volumes: volumes, VMs: vms}
 	h := newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, nil, nil, volumes, vms, &compute.VirtualMachineManager{Clouds: clouds}, nil)
 	for _, node := range []string{"b", "c"} {
 		id := (compute.VolumeAddress{Host: node, Path: "/same"}).ID()
@@ -231,7 +239,7 @@ func TestMachineDetailCatalogReusesResolvedMachine(t *testing.T) {
 	repo := &volumeMachineRepo{}
 	vms := compute.NewVirtualMachineService(repo)
 	pools := &volumeMigrationPools{}
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "one", Hosts: []compute.CloudHost{{Node: "a"}}}}, VMs: vms, Pools: compute.NewVolumePoolService(pools)}
+	clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "one"}, Hosts: []compute.CloudHost{{Node: "a"}}}}, VMs: vms, Pools: compute.NewVolumePoolService(pools)}
 	h := newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, clouds.Pools, nil, nil, vms, &compute.VirtualMachineManager{Clouds: clouds}, nil)
 	w := apiRequest(h, "GET", "/api/v1/clouds/one/machines/vm", "", true)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"catalog":{"networks":[],"storage_classes":[]}`) || repo.gets != 1 {
@@ -281,7 +289,7 @@ func TestVolumeSubmissionRecoveryPrecedesBackendResolution(t *testing.T) {
 			service := tasks.New(repository, taskAPIHandler{}, zerolog.Nop())
 			backend := &volumeMigrationRepo{}
 			volumes := compute.NewVolumeService(backend)
-			clouds := &compute.CloudService{Definitions: []compute.Cloud{{ID: "one", Hosts: []compute.CloudHost{{Node: "a"}, {Node: "b"}}}}, Volumes: volumes}
+			clouds := &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "one"}, Hosts: []compute.CloudHost{{Node: "a"}, {Node: "b"}}}}, Volumes: volumes}
 			h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, volumes, nil, &compute.VirtualMachineManager{Clouds: clouds}, nil, testAuthService(t, cfg), service)
 			if err != nil {
 				t.Fatal(err)

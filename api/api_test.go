@@ -624,7 +624,7 @@ func newTestAPI(t *testing.T, cfg *config.Config, logger zerolog.Logger, network
 		manager = &compute.VirtualMachineManager{}
 	}
 	if manager.Clouds == nil {
-		manager.Clouds = &compute.CloudService{Definitions: []compute.Cloud{{ID: "local", Hosts: []compute.CloudHost{{Node: "n"}, {Node: "local"}, {Node: "a"}, {Node: "b"}}}}}
+		manager.Clouds = &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "local"}, Hosts: []compute.CloudHost{{Node: "n"}, {Node: "local"}, {Node: "a"}, {Node: "b"}}}}}
 	}
 	manager.Clouds.VMs = vms
 	h, err := newScopedTestAPI(cfg, logger, networks, keys, pools, nodes, volumes, vms, manager, images, testAuthService(t, cfg), newTestTaskService(t, &compute.CommandHandler{Clouds: manager.Clouds, Manager: manager, VMs: vms, Volumes: volumes, Nodes: nodes, Keys: keys}))
@@ -687,7 +687,7 @@ func TestAttachInterfaceRejectsUnsupportedFields(t *testing.T) {
 	if iface.NetworkName != "lan" || iface.Mac != "52:54:00:12:34:56" || iface.Model != "" || iface.AccessVlan != 0 {
 		t.Fatalf("unexpected interface input mapping: %+v", iface)
 	}
-	observed := vmDTO(&compute.VirtualMachine{Memory: compute.NewSize(1, compute.SizeUnitG), Interfaces: []*compute.VirtualMachineAttachedInterface{{LogicalNetwork: "lan", Model: "virtio", AccessVlan: 7}}})
+	observed := vmDTO(compute.LibvirtBackendKind, &compute.VirtualMachine{Memory: compute.NewSize(1, compute.SizeUnitG), Interfaces: []*compute.VirtualMachineAttachedInterface{{LogicalNetwork: "lan", Model: "virtio", AccessVlan: 7}}})
 	if observed.Interfaces[0].Model != "virtio" || observed.Interfaces[0].VLAN != 7 {
 		t.Fatalf("observed network diagnostics lost: %+v", observed.Interfaces)
 	}

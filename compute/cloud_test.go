@@ -20,52 +20,8 @@ func testPhysicalCPUs(n int) []NodeCpu {
 func testInventory() HostInventory {
 	return HostInventory{Host: CloudHost{Node: "a", CPUOvercommit: 1, CPUReserve: 1, MemoryReserveBytes: 1 << 30}, Node: &Node{Cpus: testPhysicalCPUs(8), Numas: []NodeNuma{{Memory: NewSize(16, SizeUnitG)}}}}
 }
-func TestSchedulingAccountsInactiveLegacyAndAppliedRequests(t *testing.T) {
-	i := testInventory()
-	legacy := &VirtualMachine{Id: "legacy", Name: "legacy", VCpus: 4, Memory: NewSize(4, SizeUnitG), State: StateStopped}
-	managed := &VirtualMachine{Id: "managed", Name: "managed", VCpus: 4, Memory: NewSize(4, SizeUnitG), Metadata: &MachineMetadata{CPURequest: 1, MemoryRequestBytes: 4 << 30}}
-	i.Host.CPUOvercommit = 2
-	i.Host.CPUReserve = 2
-	i.Machines = []*VirtualMachine{legacy, managed}
-	fit, err := Fit(i, testType(), "")
-	if err != nil || fit.FreeCPU != 0 || fit.FreeMemory != 5<<30 {
-		t.Fatalf("incorrect request accounting: %+v %v", fit, err)
-	}
-	legacy.VCpus = 5
-	if _, err := Fit(i, testType(), ""); err == nil {
-		t.Fatal("inactive legacy domain was not counted")
-	}
-	managed.Metadata.MemoryRequestBytes = 1
-	if _, err := Fit(i, testType(), ""); err == nil {
-		t.Fatal("invalid persisted memory requests accepted")
-	}
-}
-func TestTypeAdmissionReplacesCurrentRequests(t *testing.T) {
-	i := testInventory()
-	i.Machines = []*VirtualMachine{{Id: "current", VCpus: 6, Memory: NewSize(12, SizeUnitG)}}
-	if _, err := Fit(i, testType(), ""); err == nil {
-		t.Fatal("expected insufficient CPU")
-	}
-	if fit, err := Fit(i, testType(), "current"); err != nil || fit.FreeCPU != 3 || fit.FreeMemory != 13<<30 {
-		t.Fatalf("old allocation was double counted: %+v %v", fit, err)
-	}
-}
-func TestPlacementPreferenceAndDeterministicTieBreak(t *testing.T) {
-	a := PlacementCandidate{Inventory: HostInventory{Host: CloudHost{Node: "a"}}, FreeCPU: 8}
-	b := PlacementCandidate{Inventory: HostInventory{Host: CloudHost{Node: "b"}}, Preferred: 1, FreeCPU: 2}
-	h, err := choose([]PlacementCandidate{a, b})
-	if err != nil || h.Node != "b" {
-		t.Fatal(h, err)
-	}
-	b.Preferred = 0
-	b.FreeCPU = 8
-	h, _ = choose([]PlacementCandidate{b, a})
-	if h.Node != "a" {
-		t.Fatal("tie-break is unstable")
-	}
-}
 func TestPlacementCapabilitiesRejectUnknownAndEmptyLabels(t *testing.T) {
-	c := Cloud{Hosts: []CloudHost{{Labels: map[string]string{"rack": "one"}}}}
+	c := LibvirtCloud{Hosts: []CloudHost{{Labels: map[string]string{"rack": "one"}}}}
 	if c.ValidatePlacement(Placement{Required: map[string]string{"rack": "two"}}) != nil {
 		t.Fatal("known label rejected")
 	}
@@ -76,7 +32,7 @@ func TestPlacementCapabilitiesRejectUnknownAndEmptyLabels(t *testing.T) {
 	}
 }
 func TestInstanceTypeRejectsMemoryOverselling(t *testing.T) {
-	c := Cloud{ID: "local", Name: "Local", Zones: []CatalogEntry{{"z", "Zone"}}, Networks: []CatalogEntry{{"n", "Network"}}, StorageClasses: []StorageClass{{ID: "s", Name: "Storage"}}, InstanceTypes: []InstanceType{testType()}, Images: []string{"ubuntu"}, Hosts: []CloudHost{{Node: "a", Zone: "z"}}}
+	c := LibvirtCloud{Cloud: Cloud{ID: "local", Name: "Local", Zones: []CatalogEntry{{"z", "Zone"}}, Networks: []CatalogEntry{{"n", "Network"}}, StorageClasses: []StorageClass{{ID: "s", Name: "Storage"}}, InstanceTypes: []InstanceType{testType()}, Images: []string{"ubuntu"}}, Hosts: []CloudHost{{Node: "a", Zone: "z"}}}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
@@ -130,10 +86,10 @@ func (r inventoryPools) List(VolumePoolListOptions) ([]*VolumePool, error) {
 	return []*VolumePool{{Name: "pool", Free: NewSize(100, SizeUnitG)}}, nil
 }
 func TestCloudInventoryExcludesFailedHostsEntirely(t *testing.T) {
-	c := Cloud{Hosts: []CloudHost{{Node: "one", Zone: "z1"}, {Node: "two", Zone: "z2"}}}
+	c := LibvirtCloud{Hosts: []CloudHost{{Node: "one", Zone: "z1"}, {Node: "two", Zone: "z2"}}}
 	nodes := &inventoryNodes{}
 	vms := &inventoryVMs{}
-	s := CloudService{Nodes: NewNodeService(nodes), VMs: NewVirtualMachineService(vms), Pools: NewVolumePoolService(inventoryPools{})}
+	s := LibvirtCloudService{Nodes: NewNodeService(nodes), VMs: NewVirtualMachineService(vms), Pools: NewVolumePoolService(inventoryPools{})}
 	result, err := s.Inventory(c)
 	if err != nil || len(result) != 2 || len(nodes.reads) != 2 || len(vms.strict) != 2 || !vms.strict[0] || !vms.strict[1] {
 		t.Fatalf("incomplete inventory: %+v %v", result, err)
@@ -191,14 +147,14 @@ func TestMissingRetrievableImageCanBePlacedAndSharesStorageBudget(t *testing.T) 
 	images.ManagedSources = NewManagedImageService(missingCloudImageBackend{}, missingCloudArtifacts{}, map[string]ImageBinding{"a": {Scope: "a", Pool: "pool"}}, ImageTransferLimits{MaxBytes: 1 << 30})
 	volumes := &provisioningVolumes{failAt: -1}
 	manager := NewVirtualMachineManager(NewVirtualMachineService(&cloudImageVMBackend{}), NewVolumeService(volumes), nil, nil, images)
-	s := CloudService{Manager: manager, Volumes: manager.volumes}
+	s := LibvirtCloudService{Scheduler: singleHostScheduler{}, Manager: manager, Volumes: manager.volumes}
 	host := CloudHost{Node: "a", Zone: "z", Networks: map[string]NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]StorageBinding{"fast": {Pool: "pool", Format: VolumeFormatRaw}}}
-	cloud := Cloud{ID: "c", StorageClasses: []StorageClass{{ID: "fast"}}, InstanceTypes: []InstanceType{testType()}, Hosts: []CloudHost{host}}
+	cloud := LibvirtCloud{Cloud: Cloud{ID: "c", StorageClasses: []StorageClass{{ID: "fast"}}, InstanceTypes: []InstanceType{testType()}}, Hosts: []CloudHost{host}}
 	i := testInventory()
 	i.Host = host
 	i.Node.CpuArch = ArchAmd64
 	i.Pools = []*VolumePool{{Name: "pool", Free: NewSize(100, SizeUnitG)}}
-	spec := MachineCreateSpec{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}
+	spec := MachineCreateSpec{MachineCreateOptions: MachineCreateOptions{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}}
 	command, err := s.ResolveCreate(cloud, spec, images, []HostInventory{i})
 	if err != nil || command.Node != "a" || len(volumes.created) != 0 {
 		t.Fatalf("missing downloadable image rejected or provisioned early: %+v %v", command, err)
@@ -286,22 +242,16 @@ func TestDeletedVolumeDoesNotTransferOwnershipToRecreatedPath(t *testing.T) {
 	}
 }
 
-func TestCPUOvercommit(t *testing.T) {
-	for _, ratio := range []int{0, 1, 4} {
-		i := testInventory()
-		i.Host.CPUOvercommit = ratio
-		effective := ratio
-		if effective == 0 {
-			effective = 4
-		}
-		typ := testType()
-		typ.VCPUs = 7 * effective
-		if fit, err := Fit(i, typ, ""); err != nil || fit.FreeCPU != 0 {
-			t.Fatalf("ratio %d: %+v %v", ratio, fit, err)
-		}
-		typ.VCPUs++
-		if _, err := Fit(i, typ, ""); err == nil {
-			t.Fatalf("ratio %d exceeded capacity", ratio)
-		}
+// Storage planning fixtures use a single eligible host. Physical admission and
+// scoring are exercised in the libvirt placement package.
+type singleHostScheduler struct{}
+
+func (singleHostScheduler) Fit(i HostInventory, _ InstanceType, _ string) (PlacementCandidate, error) {
+	return PlacementCandidate{Inventory: i}, nil
+}
+func (singleHostScheduler) Choose(c []PlacementCandidate) (CloudHost, error) {
+	if len(c) != 1 {
+		return CloudHost{}, ErrUnavailable
 	}
+	return c[0].Inventory.Host, nil
 }

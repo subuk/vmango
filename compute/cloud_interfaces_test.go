@@ -21,7 +21,7 @@ func TestLaterInterfaceUsesAppliedPolicyInsteadOfMutableBindingsOrExistingNIC(t 
 			backend := &policyTestBackend{cloudVMBackend: base}
 			h.VMs.VirtualMachineRepository = backend
 			cloud.Hosts[0].Networks["lan"] = compute.NetworkBinding{Type: compute.NetworkLibvirt, Network: "backend-net"}
-			h.Clouds.Definitions = []compute.Cloud{cloud}
+			h.Clouds.Definitions = []compute.LibvirtCloud{cloud}
 			vm := compute.VirtualMachine{Id: "v", Name: "v", NodeId: "a", State: compute.StateStopped, AppliedPolicy: json.RawMessage(`{"accepted":"virtio"}`), Metadata: &compute.MachineMetadata{Cloud: "c", Zone: "z"}}
 			if test.existing {
 				vm.Interfaces = []*compute.VirtualMachineAttachedInterface{{NetworkName: "existing", Model: "e1000"}}

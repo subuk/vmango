@@ -19,6 +19,7 @@ import (
 	"subuk/vmango/configdrive"
 	"subuk/vmango/filesystem"
 	"subuk/vmango/libvirt"
+	"subuk/vmango/libvirt/placement"
 	"subuk/vmango/tasks"
 	"subuk/vmango/util"
 	"syscall"
@@ -158,9 +159,9 @@ func Web(configFilename string) error {
 			images.NodeClouds[host.Node] = cloud.ID
 		}
 	}
-	clouds := &compute.CloudService{Definitions: cloudDefinitions, Nodes: nodes, VMs: vms, Pools: volpools, Volumes: volumes, Manager: vmanager}
+	clouds := &compute.LibvirtCloudService{Scheduler: placement.Scheduler{}, Definitions: cloudDefinitions, Nodes: nodes, VMs: vms, Pools: volpools, Volumes: volumes, Manager: vmanager}
 	vmanager.Clouds = clouds
-	workloads := &compute.WorkloadService{Namespaces: namespaces, Clouds: clouds, Assignments: assignmentRepo, Scopes: nodeScopes}
+	workloads := &compute.WorkloadService{Namespaces: namespaces, Libvirt: clouds, Assignments: assignmentRepo, Scopes: nodeScopes}
 	vms.CloudMode = true
 	ownershipRepo, err := filesystem.NewVolumeOwnershipRepository(util.ExpandHomeDir(cfg.Tasks.Directory) + "-volumes")
 	if err != nil {
@@ -211,7 +212,9 @@ func Web(configFilename string) error {
 		logger.Fatal().Err(err).Msg("cannot initialize durable task storage")
 	}
 	defer taskRepo.Close()
-	taskService := tasks.New(taskRepo, &compute.CommandHandler{Workloads: workloads, Clouds: clouds, Manager: vmanager, VMs: vms, Volumes: volumes, Nodes: nodes, Keys: keys, CloudInitTemplates: cloudInitTemplates, Scopes: nodeScopes}, logger.With().Str("component", "tasks").Logger())
+	libvirtCommands := &compute.CommandHandler{Workloads: workloads, Clouds: clouds, Manager: vmanager, VMs: vms, Volumes: volumes, Nodes: nodes, Keys: keys, CloudInitTemplates: cloudInitTemplates, Scopes: nodeScopes}
+	workloads.Backends = clouds.Registry(libvirtCommands)
+	taskService := tasks.New(taskRepo, &compute.CloudTaskHandler{Workloads: workloads}, logger.With().Str("component", "tasks").Logger())
 	executionContext, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := taskService.Start(executionContext, cfg.Tasks.Workers); err != nil {

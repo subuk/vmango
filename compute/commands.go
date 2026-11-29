@@ -35,7 +35,7 @@ type InfrastructureCommand struct {
 	Assignment            *AssignmentPlan            `json:",omitempty"`
 	CreationBindings      map[string]json.RawMessage `json:",omitempty"`
 	CloudID               string
-	Catalog               *Cloud             `json:",omitempty"`
+	Catalog               *LibvirtCloud      `json:",omitempty"`
 	CreateSpec            *MachineCreateSpec `json:",omitempty"`
 	VolumeSpec            *CloudVolumeSpec   `json:",omitempty"`
 	InstanceType          string
@@ -108,7 +108,7 @@ func NewCommand(kind string, c InfrastructureCommand) tasks.Command {
 
 type CommandHandler struct {
 	Workloads          *WorkloadService
-	Clouds             *CloudService
+	Clouds             *LibvirtCloudService
 	Manager            *VirtualMachineManager
 	VMs                *VirtualMachineService
 	Volumes            *VolumeService
@@ -118,7 +118,7 @@ type CommandHandler struct {
 	Scopes             map[string]string
 }
 
-func (h *CommandHandler) LockRefs(refs []tasks.ResourceRef) []tasks.ResourceRef {
+func (h *CommandHandler) LockRefs(_ string, refs []tasks.ResourceRef) []tasks.ResourceRef {
 	result := append([]tasks.ResourceRef(nil), refs...)
 	for i := range result {
 		if canonical := h.Scopes[result[i].Scope]; canonical != "" && (result[i].Kind == "machine" || result[i].Kind == "volume") {

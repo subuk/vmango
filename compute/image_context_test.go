@@ -22,7 +22,7 @@ func TestLegacyPinnedImagesInheritAcceptedCloud(t *testing.T) {
 
 func TestAcceptedImageCloudMismatchFailsBeforeMutation(t *testing.T) {
 	for _, c := range []InfrastructureCommand{
-		{CloudID: "a", Catalog: &Cloud{ID: "b"}, Images: []Image{{ID: "linux"}}},
+		{CloudID: "a", Catalog: &LibvirtCloud{Cloud: Cloud{ID: "b"}}, Images: []Image{{ID: "linux"}}},
 		{CloudID: "a", Images: []Image{{CloudID: "b", ID: "linux"}}},
 		{CloudID: "a", Machine: &VirtualMachine{Metadata: &MachineMetadata{Cloud: "b"}}, Images: []Image{{ID: "linux"}}},
 	} {
@@ -30,7 +30,7 @@ func TestAcceptedImageCloudMismatchFailsBeforeMutation(t *testing.T) {
 			t.Fatal("inconsistent accepted image context allowed")
 		}
 	}
-	if err := validateAcceptedImageContext(InfrastructureCommand{CloudID: "a", Catalog: &Cloud{ID: "a"}, Images: []Image{{ID: "/legacy/path"}}}); err != nil {
+	if err := validateAcceptedImageContext(InfrastructureCommand{CloudID: "a", Catalog: &LibvirtCloud{Cloud: Cloud{ID: "a"}}, Images: []Image{{ID: "/legacy/path"}}}); err != nil {
 		t.Fatal("legacy snapshot context rejected", err)
 	}
 }

@@ -95,7 +95,7 @@ func namespaceCommandFixture(t *testing.T) (*tasks.Service, *compute.CommandHand
 	}
 	t.Cleanup(func() { assignments.Close() })
 	h.Scopes = map[string]string{"a": "scope-a", "b": "scope-b"}
-	h.Workloads = &compute.WorkloadService{Namespaces: registry, Clouds: h.Clouds, Assignments: assignments, Scopes: h.Scopes}
+	h.Workloads = &compute.WorkloadService{Namespaces: registry, Backends: h.Clouds.Registry(nil), Libvirt: h.Clouds, Assignments: assignments, Scopes: h.Scopes}
 	repo, err := filesystem.NewTaskRepository(filepath.Join(t.TempDir(), "tasks"))
 	if err != nil {
 		t.Fatal(err)
@@ -283,7 +283,7 @@ func TestNamespaceRemovalKeepsAssignmentsAndTaskHistory(t *testing.T) {
 	vms.mu.Unlock()
 	registry := h.Workloads.Namespaces
 	h.Workloads.Namespaces, _ = compute.NewNamespaceService(nil)
-	if _, err := h.Workloads.Machine(compute.WorkloadContext{Namespace: "alpha", Cloud: "c"}, vm.Id); err == nil {
+	if _, err := h.Workloads.Machine(t.Context(), compute.WorkloadContext{Namespace: "alpha", Cloud: "c"}, vm.Id); err == nil {
 		t.Fatal("removed namespace remained selectable")
 	}
 	stored, err := s.Get(accepted.ID)
@@ -301,7 +301,7 @@ func TestNamespaceRemovalKeepsAssignmentsAndTaskHistory(t *testing.T) {
 		}
 	}
 	h.Workloads.Namespaces = registry
-	if restored, err := h.Workloads.Machine(compute.WorkloadContext{Namespace: "alpha", Cloud: "c"}, vm.Id); err != nil || restored.NamespaceID != "alpha" {
+	if restored, err := h.Workloads.Machine(t.Context(), compute.WorkloadContext{Namespace: "alpha", Cloud: "c"}, vm.Id); err != nil || restored.NamespaceID != "alpha" {
 		t.Fatal("re-added namespace failed", restored, err)
 	}
 }

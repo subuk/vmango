@@ -85,11 +85,11 @@ func byteSize(value int64, shift uint) (uint64, error) {
 	}
 	return uint64(value) << shift, nil
 }
-func (cfg *Config) CloudDefinitions() ([]compute.Cloud, error) {
+func (cfg *Config) CloudDefinitions() ([]compute.LibvirtCloud, error) {
 	if _, _, err := cfg.ImageDefinitions(); err != nil {
 		return nil, err
 	}
-	result := []compute.Cloud{}
+	result := []compute.LibvirtCloud{}
 	seen := map[string]bool{}
 	nodes := map[string]string{}
 	uris := map[string]string{}
@@ -98,7 +98,7 @@ func (cfg *Config) CloudDefinitions() ([]compute.Cloud, error) {
 			return nil, fmt.Errorf("duplicate cloud %s", entry.ID)
 		}
 		seen[entry.ID] = true
-		c := compute.Cloud{ID: entry.ID, Name: displayName(entry.ID, entry.Name), Images: []string{}}
+		c := compute.LibvirtCloud{Cloud: compute.Cloud{ID: entry.ID, Name: displayName(entry.ID, entry.Name), Images: []string{}}}
 		for _, image := range entry.Images {
 			c.Images = append(c.Images, image.ID)
 		}

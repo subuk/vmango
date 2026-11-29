@@ -1,0 +1,427 @@
+{
+  "version": 1,
+  "records": {
+    "2fd2cbcc-89ff-4359-b979-ca97a6aa9b37": {
+      "task": {
+        "namespace_id": "alpha",
+        "cloud_id": "c",
+        "id": "2fd2cbcc-89ff-4359-b979-ca97a6aa9b37",
+        "kind": "machine.assign",
+        "state": "running",
+        "initiator": {
+          "id": "admin"
+        },
+        "created_at": "2026-11-29T11:34:11.419752Z",
+        "started_at": "2026-11-29T11:34:11.429204Z",
+        "resources": [
+          {
+            "kind": "machine",
+            "scope": "a",
+            "id": "existing-vm"
+          },
+          {
+            "kind": "volume",
+            "scope": "a",
+            "id": "/pool/existing-disk"
+          }
+        ],
+        "stages": [],
+        "transitions": [
+          {
+            "state": "queued",
+            "at": "2026-11-29T11:34:11.419752Z"
+          }
+        ],
+        "effects": [
+          {
+            "resource": {
+              "kind": "machine",
+              "scope": "a",
+              "id": "existing-vm"
+            },
+            "action": "namespace-assigned",
+            "at": "2026-11-29T11:34:11.429204Z"
+          }
+        ],
+        "outcome_uncertain": false,
+        "blocks_resources": true
+      },
+      "payload": {
+        "NamespaceID": "alpha",
+        "Assignment": {
+          "backend_scopes": {
+            "a": "scope-a"
+          },
+          "context": {
+            "Namespace": "alpha",
+            "Cloud": "c"
+          },
+          "machines": [
+            {
+              "NamespaceID": "alpha",
+              "Label": "existing",
+              "Metadata": {
+                "cloud": "c",
+                "zone": "z",
+                "cpu_request": 1,
+                "memory_request_bytes": 1073741824
+              },
+              "Id": "existing-vm",
+              "Name": "existing",
+              "Firmware": "",
+              "DiskController": "",
+              "NodeId": "a",
+              "VCpus": 1,
+              "Arch": 0,
+              "State": 1,
+              "Memory": {
+                "Value": 1,
+                "Unit": 4
+              },
+              "Interfaces": null,
+              "Volumes": [
+                {
+                  "DeviceID": "",
+                  "Format": "",
+                  "Purpose": "",
+                  "Managed": false,
+                  "Path": "/pool/existing-disk",
+                  "Alias": "root",
+                  "DeviceType": 1,
+                  "DeviceBus": 1
+                }
+              ],
+              "Config": null,
+              "Cpupin": null,
+              "GuestAgent": false,
+              "Autostart": false,
+              "Graphic": {
+                "BindingResolved": false,
+                "Type": 0,
+                "Listen": "",
+                "Port": 0
+              },
+              "VideoModel": 0,
+              "Hugepages": false
+            }
+          ],
+          "volumes": [
+            {
+              "OwnerVM": "",
+              "NamespaceID": "alpha",
+              "Label": "existing-disk",
+              "PoolIdentity": "a-pool-uuid",
+              "BackendKey": "/pool/existing-disk",
+              "Identity": "existing-disk-identity",
+              "NodeId": "a",
+              "Path": "/pool/existing-disk",
+              "Name": "existing-disk",
+              "Size": {
+                "Value": 1,
+                "Unit": 4
+              },
+              "Pool": "pool",
+              "Format": 1,
+              "BackingStore": null,
+              "AttachedTo": "existing-vm",
+              "AttachedAs": 0,
+              "Metadata": {
+                "Protected": false,
+                "Hidden": false
+              }
+            }
+          ]
+        },
+        "CloudID": "c",
+        "InstanceType": "",
+        "StorageClass": "",
+        "Version": 5,
+        "Node": "",
+        "VM": "existing-vm",
+        "Defaults": {
+          "Firmware": "",
+          "DiskBus": 0,
+          "DiskController": "",
+          "NICModel": "",
+          "Graphics": "",
+          "VideoModel": "",
+          "GuestAgent": null,
+          "Initialization": ""
+        },
+        "Clones": null,
+        "NewVolumes": null,
+        "Start": false,
+        "KeyIDs": null,
+        "DeleteVolumes": false,
+        "Disks": null,
+        "InterfaceCount": 0,
+        "MAC": "",
+        "Path": "",
+        "Size": {
+          "Value": 0,
+          "Unit": 0
+        },
+        "Settings": {
+          "CdFormat": 0,
+          "CdSuffix": "",
+          "CdPool": ""
+        }
+      },
+      "key_hash": "c0b8311c9330fb6e4006094852c01c823c4d475af20aeb8c2fd4c773cff05555",
+      "fingerprint": "330af3dc4ed2a6a577fd295117f57cdfea70f264adcf6c639f8ac79d5cd43be8",
+      "locks": [
+        {
+          "kind": "machine",
+          "scope": "scope-a",
+          "id": "existing-vm"
+        },
+        {
+          "kind": "volume",
+          "scope": "scope-a",
+          "id": "/pool/existing-disk"
+        }
+      ]
+    },
+    "b616fba7-d23d-4284-9373-37efbcbc7bad": {
+      "task": {
+        "namespace_id": "alpha",
+        "cloud_id": "c",
+        "id": "b616fba7-d23d-4284-9373-37efbcbc7bad",
+        "kind": "machine.create",
+        "state": "queued",
+        "initiator": {
+          "id": "admin"
+        },
+        "created_at": "2026-11-29T11:34:11.396431Z",
+        "resources": [
+          {
+            "kind": "machine-request",
+            "scope": "alpha\u0000c",
+            "id": "web"
+          },
+          {
+            "kind": "cloud",
+            "scope": "c",
+            "id": "capacity",
+            "read_only": true
+          }
+        ],
+        "stages": [],
+        "transitions": [
+          {
+            "state": "queued",
+            "at": "2026-11-29T11:34:11.396431Z"
+          }
+        ],
+        "effects": [],
+        "outcome_uncertain": false,
+        "blocks_resources": true
+      },
+      "payload": {
+        "CandidateSettings": {
+          "a": {
+            "CdFormat": 0,
+            "CdSuffix": "",
+            "CdPool": ""
+          },
+          "b": {
+            "CdFormat": 0,
+            "CdSuffix": "",
+            "CdPool": ""
+          }
+        },
+        "NamespaceID": "alpha",
+        "Label": "web",
+        "CreationBindings": {
+          "a": "127.0.0.2",
+          "b": "::1"
+        },
+        "CloudID": "c",
+        "Catalog": {
+          "id": "c",
+          "name": "Cloud",
+          "zones": [
+            {
+              "id": "z",
+              "name": "Zone"
+            }
+          ],
+          "instance_types": [
+            {
+              "id": "small",
+              "name": "Small",
+              "vcpus": 2,
+              "memory_bytes": 2147483648,
+              "memory_request_bytes": 2147483648,
+              "boot_disk_bytes": 2147483648
+            }
+          ],
+          "networks": [
+            {
+              "id": "lan",
+              "name": "LAN"
+            }
+          ],
+          "storage_classes": [
+            {
+              "id": "fast",
+              "name": "Fast",
+              "clone_mode": ""
+            }
+          ],
+          "images": [
+            "image"
+          ],
+          "hosts": [
+            {
+              "Node": "a",
+              "Zone": "z",
+              "Labels": {
+                "rack": "one"
+              },
+              "CPUOvercommit": 1,
+              "CPUReserve": 0,
+              "MemoryReserveBytes": 0,
+              "Networks": {
+                "lan": {
+                  "type": "",
+                  "network": "net"
+                }
+              },
+              "Storage": {
+                "fast": {
+                  "Pool": "pool",
+                  "Format": 1
+                }
+              }
+            },
+            {
+              "Node": "b",
+              "Zone": "z",
+              "Labels": {
+                "rack": "two"
+              },
+              "CPUOvercommit": 1,
+              "CPUReserve": 0,
+              "MemoryReserveBytes": 0,
+              "Networks": {
+                "lan": {
+                  "type": "",
+                  "network": "net"
+                }
+              },
+              "Storage": {
+                "fast": {
+                  "Pool": "pool",
+                  "Format": 1
+                }
+              }
+            }
+          ]
+        },
+        "CreateSpec": {
+          "hostname": "web",
+          "name": "vm-b5ae2a9d-9cb1-4cf0-8293-8150872f8b72",
+          "image": "image",
+          "instance_type": "small",
+          "zone": "z",
+          "network": "lan",
+          "storage_class": "fast",
+          "placement": {
+            "required": {
+              "rack": "one"
+            }
+          },
+          "start": false
+        },
+        "InstanceType": "",
+        "StorageClass": "",
+        "AcceptedScopes": {
+          "a": "scope-a",
+          "b": "scope-b"
+        },
+        "AcceptedImageSources": {
+          "a": "a/source",
+          "b": "b/source"
+        },
+        "Version": 5,
+        "Node": "",
+        "VM": "",
+        "Defaults": {
+          "Firmware": "",
+          "DiskBus": 0,
+          "DiskController": "",
+          "NICModel": "",
+          "Graphics": "",
+          "VideoModel": "",
+          "GuestAgent": null,
+          "Initialization": ""
+        },
+        "Clones": null,
+        "NewVolumes": null,
+        "Start": false,
+        "KeyIDs": null,
+        "DeleteVolumes": false,
+        "Disks": null,
+        "InterfaceCount": 0,
+        "MAC": "",
+        "Path": "",
+        "Size": {
+          "Value": 0,
+          "Unit": 0
+        },
+        "Settings": {
+          "CdFormat": 0,
+          "CdSuffix": "",
+          "CdPool": ""
+        },
+        "Images": [
+          {
+            "CloudID": "c",
+            "ConfiguredPolicy": {
+              "Protected": false,
+              "Hidden": false
+            },
+            "ID": "image",
+            "Name": "Image",
+            "OSName": "Linux",
+            "OSVersion": "",
+            "Arch": 1,
+            "SourcePath": "/source",
+            "Download": null,
+            "Defaults": {
+              "Firmware": "",
+              "DiskBus": 0,
+              "DiskController": "",
+              "NICModel": "",
+              "Graphics": "spice",
+              "VideoModel": "qxl",
+              "GuestAgent": false,
+              "Initialization": "none"
+            },
+            "MinimumMemoryBytes": 0,
+            "MinimumDiskBytes": 0
+          }
+        ]
+      },
+      "key_hash": "80a06e84b37ec3c3a6d09d9eb8fa1898083eb11fc09e8c46f12932bfe565f53f",
+      "fingerprint": "72f4a4d628ce830b8e6d929bd6e2449ca816b58a32cbb7a068226f0ec03b9018",
+      "locks": [
+        {
+          "kind": "machine-request",
+          "scope": "alpha\u0000c",
+          "id": "web"
+        },
+        {
+          "kind": "cloud",
+          "scope": "c",
+          "id": "capacity",
+          "read_only": true
+        }
+      ],
+      "execution_groups": [
+        "cloud:c"
+      ]
+    }
+  }
+}

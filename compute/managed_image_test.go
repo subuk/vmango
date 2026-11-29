@@ -16,6 +16,7 @@ import (
 	"subuk/vmango/compute"
 	"subuk/vmango/configdrive"
 	"subuk/vmango/filesystem"
+	"subuk/vmango/libvirt/placement"
 	"subuk/vmango/tasks"
 	"sync"
 	"sync/atomic"
@@ -698,8 +699,8 @@ func TestCloudCreateRetriesCleanedUpImageFailure(t *testing.T) {
 			vms := compute.NewVirtualMachineService(vmBackend)
 			volumes := compute.NewVolumeService(&managedVolumes{backend: backend})
 			manager := compute.NewVirtualMachineManager(vms, volumes, cloudEvents{}, nil, images)
-			cloud := compute.Cloud{ID: "c", Zones: []compute.CatalogEntry{{ID: "z"}}, Images: []string{image.ID}, InstanceTypes: []compute.InstanceType{{ID: "small", VCPUs: 1, MemoryBytes: 1 << 30, MemoryRequestBytes: 1 << 30, BootDiskBytes: 1 << 30}}, Networks: []compute.CatalogEntry{{ID: "lan"}}, StorageClasses: []compute.StorageClass{{ID: "fast"}}, Hosts: []compute.CloudHost{{Node: "one", Zone: "z", Networks: map[string]compute.NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]compute.StorageBinding{"fast": {Pool: "pool", Format: compute.VolumeFormatRaw}}}}}
-			clouds := &compute.CloudService{Definitions: []compute.Cloud{cloud}, Manager: manager, VMs: vms, Volumes: volumes, Nodes: compute.NewNodeService(cloudNodeBackend{cpus: 4}), Pools: compute.NewVolumePoolService(retryImagePools{})}
+			cloud := compute.LibvirtCloud{Cloud: compute.Cloud{ID: "c", Zones: []compute.CatalogEntry{{ID: "z"}}, Images: []string{image.ID}, InstanceTypes: []compute.InstanceType{{ID: "small", VCPUs: 1, MemoryBytes: 1 << 30, MemoryRequestBytes: 1 << 30, BootDiskBytes: 1 << 30}}, Networks: []compute.CatalogEntry{{ID: "lan"}}, StorageClasses: []compute.StorageClass{{ID: "fast"}}}, Hosts: []compute.CloudHost{{Node: "one", Zone: "z", Networks: map[string]compute.NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]compute.StorageBinding{"fast": {Pool: "pool", Format: compute.VolumeFormatRaw}}}}}
+			clouds := &compute.LibvirtCloudService{Scheduler: placement.Scheduler{}, Definitions: []compute.LibvirtCloud{cloud}, Manager: manager, VMs: vms, Volumes: volumes, Nodes: compute.NewNodeService(cloudNodeBackend{cpus: 4}), Pools: compute.NewVolumePoolService(retryImagePools{})}
 			manager.Clouds = clouds
 			repo, err := filesystem.NewTaskRepository(filepath.Join(t.TempDir(), "tasks"))
 			if err != nil {
@@ -708,7 +709,7 @@ func TestCloudCreateRetriesCleanedUpImageFailure(t *testing.T) {
 			t.Cleanup(func() { repo.Close() })
 			service := tasks.New(repo, &compute.CommandHandler{Clouds: clouds, Manager: manager, VMs: vms, Volumes: volumes, Nodes: clouds.Nodes}, zerolog.Nop())
 			runCloudService(t, service)
-			command := compute.InfrastructureCommand{CloudID: "c", CreateSpec: &compute.MachineCreateSpec{Name: "new", Image: image.ID, InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}}
+			command := compute.InfrastructureCommand{CloudID: "c", CreateSpec: &compute.MachineCreateSpec{MachineCreateOptions: compute.MachineCreateOptions{Name: "new", Image: image.ID, InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}}}
 			first := submitCloud(t, service, "failed-image-create", "machine.create", command)
 			if result := waitImage(t, service, first.ID); result.State != tasks.Failed {
 				t.Fatal(result)

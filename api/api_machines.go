@@ -50,9 +50,11 @@ func (e *Environ) apiGetVM(ctx context.Context, cloud, id string) (*apiResult[ap
 	if err != nil {
 		return nil, apiError(err)
 	}
-	out := apiVMDetail{APIVMFields: e.machineDTO(v)}
-	if choices, err := e.clouds.MachineCatalog(cloud, v); err == nil {
-		out.Catalog = &apiMachineCatalog{Networks: choices.Networks, StorageClasses: choices.StorageClasses}
+	out := apiVMDetail{APIVMFields: e.machineDTO(cloud, v)}
+	if e.clouds != nil {
+		if choices, err := e.clouds.MachineCatalog(cloud, v); err == nil {
+			out.Catalog = &apiMachineCatalog{Networks: choices.Networks, StorageClasses: choices.StorageClasses}
+		}
 	}
 	return &apiResult[apiVMDetail]{Body: out}, nil
 }
@@ -66,7 +68,7 @@ func (e *Environ) registerVMOperations(api huma.API) {
 		return e.submitTask(ctx, in.IdempotencyKey, "machine.delete", compute.InfrastructureCommand{CloudID: in.Cloud, VM: in.VM, DeleteVolumes: in.DeleteVolumes})
 	})
 	registerAPI(api, "POST", path+"/actions", "vm-action", "Queue a start, reboot, graceful shutdown or hard power-off", func(ctx context.Context, in *apiActionInput) (*apiAccepted, error) {
-		return e.submitTask(ctx, in.IdempotencyKey, "machine."+in.Body.Action, compute.InfrastructureCommand{CloudID: in.Cloud, VM: in.VM})
+		return e.submitMachine(ctx, in.IdempotencyKey, "machine."+in.Body.Action, compute.MachineRequest{CloudID: in.Cloud, VM: in.VM})
 	})
 	registerAPI(api, "POST", path+"/disks/attach", "attach-disk", "Queue disk attachment", func(ctx context.Context, in *apiAttachDiskInput) (*apiAccepted, error) {
 		volume, err := e.clouds.VolumeAddress(in.Cloud, in.Body.VolumeID)

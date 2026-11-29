@@ -77,7 +77,24 @@ func (e *Environ) submitTask(ctx context.Context, key, kind string, c compute.In
 		return nil, apiError(compute.ErrUnavailable)
 	}
 	c.NamespaceID = requestNamespace(ctx)
-	task, err := e.tasks.Submit(taskIdentity(ctx), key, compute.NewCommand(kind, c))
+	return e.submitCommand(ctx, key, compute.NewCommand(kind, c))
+}
+
+func (e *Environ) submitMachine(ctx context.Context, key, kind string, r compute.MachineRequest) (*apiAccepted, error) {
+	cloud, err := e.backends.Get(r.CloudID)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	r.NamespaceID = requestNamespace(ctx)
+	command, err := cloud.Backend.MachineCommand(kind, r)
+	if err != nil {
+		return nil, apiError(err)
+	}
+	return e.submitCommand(ctx, key, command)
+}
+
+func (e *Environ) submitCommand(ctx context.Context, key string, command tasks.Command) (*apiAccepted, error) {
+	task, err := e.tasks.Submit(taskIdentity(ctx), key, command)
 	if err != nil {
 		return nil, taskError(err)
 	}

@@ -56,14 +56,14 @@ func (s *NamespaceService) Release(id string, who Identity, reason string) (Task
 
 // CheckLocks is used by offline migration while holding the same process lock
 // as the server. Existing uncertain or queued work must be recovered first.
-func (s *Service) CheckLocks(refs []ResourceRef) error {
+func (s *Service) CheckLocks(cloud string, refs []ResourceRef) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	store, err := s.repo.Read()
 	if err != nil {
 		return err
 	}
-	if c := conflict(store, s.lockRefs(refs)); c != nil {
+	if c := conflict(store, s.lockRefs(cloud, refs)); c != nil {
 		return c
 	}
 	return nil

@@ -146,7 +146,7 @@ func (h *CommandHandler) validateWorkloadCommand(kind string, c *InfrastructureC
 		c.AcceptedVolumes = map[string]string{}
 	}
 	checkVolume := func(node, path string) error {
-		v, err := s.Clouds.Volumes.Get(path, node)
+		v, err := s.Libvirt.Volumes.Get(path, node)
 		if err != nil {
 			return err
 		}
@@ -164,12 +164,12 @@ func (h *CommandHandler) validateWorkloadCommand(kind string, c *InfrastructureC
 		return nil
 	}
 	if c.Node != "" {
-		if _, _, err := s.Clouds.ForHost(c.CloudID, c.Node); err != nil {
+		if _, _, err := s.Libvirt.ForHost(c.CloudID, c.Node); err != nil {
 			return err
 		}
 	}
 	if c.VM != "" && kind != "machine.create" {
-		vm, err := s.Clouds.GetMachine(context.Background(), c.CloudID, c.VM)
+		vm, err := s.Libvirt.GetMachine(context.Background(), c.CloudID, c.VM)
 		if err != nil {
 			return err
 		}

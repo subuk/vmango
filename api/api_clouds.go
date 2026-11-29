@@ -106,16 +106,13 @@ type apiExistingDisk struct {
 	VolumeID string `json:"volume_id" minLength:"1"`
 }
 
-func (in apiMachineCreate) domain(cloudID string, clouds *compute.CloudService) (compute.MachineCreateSpec, error) {
-	out := compute.MachineCreateSpec{Hostname: in.Hostname, Name: in.Name, Image: in.Image, InstanceType: in.InstanceType, Zone: in.Zone, Network: in.Network, StorageClass: in.StorageClass, Placement: in.Placement, Start: in.Start, KeyIDs: in.KeyIDs, UserData: in.UserData, UserDataTemplate: in.UserDataTemplate, Disks: in.Disks}
+func (in apiMachineCreate) request(cloudID string) compute.MachineRequest {
+	spec := compute.MachineCreateOptions{Hostname: in.Hostname, Name: in.Name, Image: in.Image, InstanceType: in.InstanceType, Zone: in.Zone, Network: in.Network, StorageClass: in.StorageClass, Placement: in.Placement, Start: in.Start, KeyIDs: in.KeyIDs, UserData: in.UserData, UserDataTemplate: in.UserDataTemplate, Disks: in.Disks}
+	request := compute.MachineRequest{CloudID: cloudID, CreateSpec: &spec}
 	for _, disk := range in.ExistingDisks {
-		v, err := clouds.VolumeAddress(cloudID, disk.VolumeID)
-		if err != nil {
-			return out, err
-		}
-		out.ExistingDisks = append(out.ExistingDisks, compute.LocalDiskRef{Host: v.Host, Path: v.Path})
+		request.ExistingVolumeIDs = append(request.ExistingVolumeIDs, disk.VolumeID)
 	}
-	return out, nil
+	return request
 }
 
 type apiVolumeList struct {
@@ -123,19 +120,21 @@ type apiVolumeList struct {
 	UnavailableHosts []string    `json:"unavailable_hosts" nullable:"false"`
 }
 
-func (e *Environ) cloudDTO(c compute.Cloud) (apiCloud, error) {
-	d := apiCloud{ID: c.ID, Name: c.Name, Zones: c.Zones, InstanceTypes: c.InstanceTypes, Networks: c.Networks, StorageClasses: c.StorageClasses, Images: []apiCloudImage{}, Placement: apiPlacementCapabilities{Attributes: c.PlacementAttributes(), Modes: []string{"required", "preferred"}, Operators: []string{"equals"}}}
+func (e *Environ) cloudDTO(ctx context.Context, c compute.ConfiguredCloud) (apiCloud, error) {
+	d := apiCloud{ID: c.ID, Name: c.Name, Zones: c.Zones, InstanceTypes: c.InstanceTypes, Networks: c.Networks, StorageClasses: c.StorageClasses, Images: []apiCloudImage{}}
 	for _, id := range c.Images {
 		i, err := e.images.ForCloud(c.ID).Get(id)
 		if err != nil {
 			return d, err
 		}
-		if p, err := hardware.DecodePolicy(i.BackendPolicy); err == nil {
-			initialization := p.ConfigDrive.Format
-			if !p.ConfigDrive.IsEnabled() {
-				initialization = "none"
+		if c.Kind == compute.LibvirtBackendKind {
+			if p, err := hardware.DecodePolicy(i.BackendPolicy); err == nil {
+				initialization := p.ConfigDrive.Format
+				if !p.ConfigDrive.IsEnabled() {
+					initialization = "none"
+				}
+				i.Defaults = compute.ImageDefaults{Firmware: p.Firmware, DiskBus: compute.NewDeviceBus(p.DiskBus), DiskController: p.DiskController, NICModel: p.NICModel, Graphics: p.Graphics, VideoModel: p.VideoModel, GuestAgent: p.GuestAgent, Initialization: initialization}
 			}
-			i.Defaults = compute.ImageDefaults{Firmware: p.Firmware, DiskBus: compute.NewDeviceBus(p.DiskBus), DiskController: p.DiskController, NICModel: p.NICModel, Graphics: p.Graphics, VideoModel: p.VideoModel, GuestAgent: p.GuestAgent, Initialization: initialization}
 		}
 		bus := ""
 		if i.Defaults.DiskBus != compute.DeviceBusUnknown {
@@ -144,7 +143,12 @@ func (e *Environ) cloudDTO(c compute.Cloud) (apiCloud, error) {
 		graphics, video := i.Defaults.Display()
 		d.Images = append(d.Images, apiCloudImage{ID: i.ID, Name: i.Name, OSName: i.OSName, OSVersion: i.OSVersion, Arch: i.Arch.String(), MinimumMemoryBytes: i.MinimumMemoryBytes, MinimumDiskBytes: i.MinimumDiskBytes, DataDisks: i.DataDisks, Defaults: apiImageDefaults{i.Defaults.Firmware, bus, i.Defaults.DiskController, i.Defaults.NICModel, graphics.String(), video.String(), i.Defaults.GuestAgent, i.Defaults.Initialization}})
 	}
-	d.Offers, d.StorageAvailability, d.UnavailableHosts = e.clouds.Discover(c)
+	discovery, err := c.Backend.DiscoverCloud(ctx, c.ID)
+	if err != nil {
+		return d, err
+	}
+	d.Offers, d.StorageAvailability, d.UnavailableHosts = discovery.Offers, discovery.Storage, discovery.UnavailableHosts
+	d.Placement = apiPlacementCapabilities{Attributes: discovery.PlacementAttributes, Modes: discovery.PlacementModes, Operators: discovery.PlacementOperators}
 	return d, nil
 }
 func (e *Environ) registerClouds(api huma.API) {
@@ -179,12 +183,12 @@ func (e *Environ) registerClouds(api huma.API) {
 	})
 	registerAPI(api, "GET", "/clouds", "list-clouds", "List configured cloud catalogs", func(ctx context.Context, in *apiEmpty) (*apiResult[[]apiCloud], error) {
 		out := []apiCloud{}
-		if e.clouds != nil {
-			for _, c := range e.clouds.Definitions {
+		if e.backends != nil {
+			for _, c := range e.backends {
 				if e.namespaces.Admit(requestNamespace(ctx), c.ID) != nil {
 					continue
 				}
-				d, err := e.cloudDTO(c)
+				d, err := e.cloudDTO(ctx, c)
 				if err != nil {
 					return nil, apiError(err)
 				}
@@ -194,46 +198,26 @@ func (e *Environ) registerClouds(api huma.API) {
 		return &apiResult[[]apiCloud]{Body: out}, nil
 	})
 	registerAPI(api, "GET", "/clouds/{cloud}", "get-cloud", "Discover a cloud catalog and placement capabilities", func(ctx context.Context, in *apiCloudInput) (*apiResult[apiCloud], error) {
-		if e.clouds == nil {
-			return nil, apiError(compute.ErrNotFound)
-		}
-		c, err := e.clouds.Get(in.Cloud)
+		c, err := e.backends.Get(in.Cloud)
 		if err != nil {
 			return nil, apiError(err)
 		}
-		d, err := e.cloudDTO(c)
+		d, err := e.cloudDTO(ctx, c)
 		return &apiResult[apiCloud]{Body: d}, apiError(err)
 	})
 	registerAPI(api, "GET", "/clouds/{cloud}/machines", "list-cloud-machines", "List managed and unmanaged machines in a cloud", func(ctx context.Context, in *apiCloudInput) (*apiResult[apiMachineList], error) {
-		if e.clouds == nil {
-			return nil, apiError(compute.ErrNotFound)
-		}
-		c, err := e.clouds.Get(in.Cloud)
-		if err != nil {
-			return nil, apiError(err)
-		}
-		result, err := e.clouds.ListMachines(ctx, c.ID)
+		result, err := e.workloads.ListMachines(ctx, compute.WorkloadContext{Namespace: requestNamespace(ctx), Cloud: in.Cloud})
 		if err != nil {
 			return nil, apiError(err)
 		}
 		out := apiMachineList{Items: []apiVM{}, UnavailableHosts: result.UnavailableHosts}
 		for _, vm := range result.Machines {
-			if e.workloads != nil && vm.NamespaceID != requestNamespace(ctx) {
-				continue
-			}
-			out.Items = append(out.Items, e.machineDTO(vm))
+			out.Items = append(out.Items, e.machineDTO(in.Cloud, vm))
 		}
 		return &apiResult[apiMachineList]{Body: out}, nil
 	})
 	registerAPI(api, "POST", "/clouds/{cloud}/machines", "create-cloud-machine", "Queue cloud inventory, automatic placement and machine provisioning", func(ctx context.Context, in *apiCloudCreateInput) (*apiAccepted, error) {
-		if e.clouds == nil {
-			return nil, apiError(compute.ErrNotFound)
-		}
-		spec, err := in.Body.domain(in.Cloud, e.clouds)
-		if err != nil {
-			return nil, apiError(err)
-		}
-		return e.submitTask(ctx, in.IdempotencyKey, "machine.create", compute.InfrastructureCommand{CloudID: in.Cloud, CreateSpec: &spec})
+		return e.submitMachine(ctx, in.IdempotencyKey, "machine.create", in.Body.request(in.Cloud))
 	})
 	registerAPI(api, "POST", "/clouds/{cloud}/volumes", "create-cloud-volume", "Queue a host-bound volume using a storage class", func(ctx context.Context, in *apiCloudVolumeInput) (*apiAccepted, error) {
 		if e.clouds == nil {

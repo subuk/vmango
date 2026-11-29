@@ -29,7 +29,7 @@ type machineLocator struct {
 	workers chan struct{}
 }
 
-func (s *CloudService) machineLocator() *machineLocator {
+func (s *LibvirtCloudService) machineLocator() *machineLocator {
 	s.locatorOnce.Do(func() {
 		s.locator = &machineLocator{hosts: map[string]map[string]map[string]bool{}, scans: map[string]*machineScan{}, workers: make(chan struct{}, hostReadConcurrency)}
 	})
@@ -38,7 +38,7 @@ func (s *CloudService) machineLocator() *machineLocator {
 
 // ListMachines reads all configured hosts with bounded parallelism. Concurrent
 // readers share only an in-flight scan; completed machine state is not cached.
-func (s *CloudService) ListMachines(ctx context.Context, cloudID string) (MachineList, error) {
+func (s *LibvirtCloudService) ListMachines(ctx context.Context, cloudID string) (MachineList, error) {
 	c, err := s.Get(cloudID)
 	if err != nil {
 		return MachineList{}, err
@@ -60,7 +60,7 @@ func (s *CloudService) ListMachines(ctx context.Context, cloudID string) (Machin
 	}
 }
 
-func (s *CloudService) scanMachines(c Cloud, l *machineLocator, scan *machineScan) {
+func (s *LibvirtCloudService) scanMachines(c LibvirtCloud, l *machineLocator, scan *machineScan) {
 	type hostRead struct {
 		machines []*VirtualMachine
 		err      error
@@ -109,7 +109,7 @@ func (s *CloudService) scanMachines(c Cloud, l *machineLocator, scan *machineSca
 	close(scan.done)
 }
 
-func (l *machineLocator) host(c Cloud, id string) (string, error) {
+func (l *machineLocator) host(c LibvirtCloud, id string) (string, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	node := ""
@@ -127,7 +127,7 @@ func (l *machineLocator) host(c Cloud, id string) (string, error) {
 // GetMachine verifies the routing hint with a live UUID lookup. Only a missing
 // hint or a definite not-found triggers discovery; connection failures remain
 // availability errors. Mutations must not be retried after an uncertain result.
-func (s *CloudService) GetMachine(ctx context.Context, cloudID, id string) (*VirtualMachine, error) {
+func (s *LibvirtCloudService) GetMachine(ctx context.Context, cloudID, id string) (*VirtualMachine, error) {
 	c, err := s.Get(cloudID)
 	if err != nil {
 		return nil, err

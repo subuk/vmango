@@ -116,6 +116,7 @@ type Task struct {
 
 // Record is private storage data. Only Task may cross the public API boundary.
 type Record struct {
+	BackendKind     string          `json:"backend_kind,omitempty"`
 	Task            Task            `json:"task"`
 	Payload         json.RawMessage `json:"payload,omitempty"`
 	KeyHash         string          `json:"key_hash"`
@@ -137,6 +138,7 @@ type Repository interface {
 }
 
 type Command struct {
+	BackendKind string
 	NamespaceID string
 	CloudID     string
 	Kind        string
@@ -156,7 +158,7 @@ type Handler interface {
 
 // LockResolver canonicalizes backend aliases without changing public references.
 type LockResolver interface {
-	LockRefs([]ResourceRef) []ResourceRef
+	LockRefs(string, []ResourceRef) []ResourceRef
 }
 
 type Filter struct {

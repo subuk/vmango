@@ -12,7 +12,7 @@ type HostCatalog struct {
 	StorageClasses []StorageClass `json:"storage_classes" nullable:"false"`
 }
 
-func (s *CloudService) HostCatalog(cloudID, node string, vm *VirtualMachine) (HostCatalog, error) {
+func (s *LibvirtCloudService) HostCatalog(cloudID, node string, vm *VirtualMachine) (HostCatalog, error) {
 	out := HostCatalog{Networks: []CatalogEntry{}, StorageClasses: []StorageClass{}}
 	c, h, err := s.ForHost(cloudID, node)
 	if err != nil {
@@ -54,13 +54,13 @@ func (s *CloudService) HostCatalog(cloudID, node string, vm *VirtualMachine) (Ho
 	return out, nil
 }
 
-func (s *CloudService) MachineCatalog(cloudID string, vm *VirtualMachine) (HostCatalog, error) {
+func (s *LibvirtCloudService) MachineCatalog(cloudID string, vm *VirtualMachine) (HostCatalog, error) {
 	return s.HostCatalog(cloudID, vm.NodeId, vm)
 }
 
 // VolumeCatalog uses the already-read volume and its host. Attached sources
 // cannot be cloned; an empty selection records that successfully known fact.
-func (s *CloudService) VolumeCatalog(cloudID string, v *Volume) ([]StorageClass, error) {
+func (s *LibvirtCloudService) VolumeCatalog(cloudID string, v *Volume) ([]StorageClass, error) {
 	c, h, err := s.ForHost(cloudID, v.NodeId)
 	if err != nil {
 		return nil, err

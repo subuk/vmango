@@ -10,6 +10,7 @@ import (
 	"subuk/vmango/catalog"
 	"subuk/vmango/compute"
 	"subuk/vmango/filesystem"
+	"subuk/vmango/libvirt/placement"
 	"subuk/vmango/tasks"
 	"sync"
 	"testing"
@@ -163,7 +164,7 @@ type cloudEvents struct{}
 
 func (cloudEvents) Publish(compute.Event) error { return nil }
 
-func cloudFixture(t *testing.T, cpus int) (*tasks.Service, *cloudVMBackend, *cloudVolumeBackend, compute.Cloud) {
+func cloudFixture(t *testing.T, cpus int) (*tasks.Service, *cloudVMBackend, *cloudVolumeBackend, compute.LibvirtCloud) {
 	t.Helper()
 	handler, vmBackend, volumeBackend, c := cloudFixtureHandler(t, cpus, nil)
 	repo, err := filesystem.NewTaskRepository(filepath.Join(t.TempDir(), "tasks"))
@@ -175,12 +176,12 @@ func cloudFixture(t *testing.T, cpus int) (*tasks.Service, *cloudVMBackend, *clo
 	return service, vmBackend, volumeBackend, c
 }
 
-func cloudFixtureHandler(t *testing.T, cpus int, disks []compute.ImageDataDisk) (*compute.CommandHandler, *cloudVMBackend, *cloudVolumeBackend, compute.Cloud) {
+func cloudFixtureHandler(t *testing.T, cpus int, disks []compute.ImageDataDisk) (*compute.CommandHandler, *cloudVMBackend, *cloudVolumeBackend, compute.LibvirtCloud) {
 	t.Helper()
 	return cloudFixtureInitialization(t, cpus, disks, "none")
 }
 
-func cloudFixtureInitialization(t *testing.T, cpus int, disks []compute.ImageDataDisk, initialization string) (*compute.CommandHandler, *cloudVMBackend, *cloudVolumeBackend, compute.Cloud) {
+func cloudFixtureInitialization(t *testing.T, cpus int, disks []compute.ImageDataDisk, initialization string) (*compute.CommandHandler, *cloudVMBackend, *cloudVolumeBackend, compute.LibvirtCloud) {
 	t.Helper()
 	off := false
 	imageRepo, err := catalog.NewImageRepository([]compute.Image{{CloudID: "c", ID: "image", Name: "Image", OSName: "Linux", Arch: compute.ArchAmd64, SourcePath: "/source", DataDisks: disks, Defaults: compute.ImageDefaults{Initialization: initialization, Graphics: "spice", VideoModel: "qxl", GuestAgent: &off}}})
@@ -196,8 +197,8 @@ func cloudFixtureInitialization(t *testing.T, cpus int, disks []compute.ImageDat
 	nodes := compute.NewNodeService(cloudNodeBackend{cpus: cpus})
 	pools := compute.NewVolumePoolService(cloudPoolBackend{})
 	manager := compute.NewVirtualMachineManager(vms, volumes, cloudEvents{}, nil, images)
-	c := compute.Cloud{ID: "c", Name: "Cloud", Zones: []compute.CatalogEntry{{ID: "z", Name: "Zone"}}, InstanceTypes: []compute.InstanceType{{ID: "small", Name: "Small", Autostart: true, VCPUs: 2, MemoryBytes: 2 << 30, MemoryRequestBytes: 2 << 30, BootDiskBytes: 2 << 30}}, Images: []string{"image"}, Networks: []compute.CatalogEntry{{ID: "lan", Name: "LAN"}}, StorageClasses: []compute.StorageClass{{ID: "fast", Name: "Fast"}}, Hosts: []compute.CloudHost{{Node: "a", Zone: "z", CPUOvercommit: 1, Labels: map[string]string{"rack": "one"}, Networks: map[string]compute.NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]compute.StorageBinding{"fast": {Pool: "pool", Format: compute.VolumeFormatRaw}}}, {Node: "b", Zone: "z", CPUOvercommit: 1, Labels: map[string]string{"rack": "two"}, Networks: map[string]compute.NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]compute.StorageBinding{"fast": {Pool: "pool", Format: compute.VolumeFormatRaw}}}}}
-	clouds := &compute.CloudService{Definitions: []compute.Cloud{c}, Nodes: nodes, VMs: vms, Pools: pools, Volumes: volumes, Manager: manager}
+	c := compute.LibvirtCloud{Cloud: compute.Cloud{ID: "c", Name: "Cloud", Zones: []compute.CatalogEntry{{ID: "z", Name: "Zone"}}, InstanceTypes: []compute.InstanceType{{ID: "small", Name: "Small", Autostart: true, VCPUs: 2, MemoryBytes: 2 << 30, MemoryRequestBytes: 2 << 30, BootDiskBytes: 2 << 30}}, Images: []string{"image"}, Networks: []compute.CatalogEntry{{ID: "lan", Name: "LAN"}}, StorageClasses: []compute.StorageClass{{ID: "fast", Name: "Fast"}}}, Hosts: []compute.CloudHost{{Node: "a", Zone: "z", CPUOvercommit: 1, Labels: map[string]string{"rack": "one"}, Networks: map[string]compute.NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]compute.StorageBinding{"fast": {Pool: "pool", Format: compute.VolumeFormatRaw}}}, {Node: "b", Zone: "z", CPUOvercommit: 1, Labels: map[string]string{"rack": "two"}, Networks: map[string]compute.NetworkBinding{"lan": {Network: "net"}}, Storage: map[string]compute.StorageBinding{"fast": {Pool: "pool", Format: compute.VolumeFormatRaw}}}}}
+	clouds := &compute.LibvirtCloudService{Scheduler: placement.Scheduler{}, Definitions: []compute.LibvirtCloud{c}, Nodes: nodes, VMs: vms, Pools: pools, Volumes: volumes, Manager: manager}
 	manager.Clouds = clouds
 	handler := &compute.CommandHandler{Clouds: clouds, Manager: manager, VMs: vms, Volumes: volumes, Nodes: nodes}
 	return handler, vmBackend, volumeBackend, c
@@ -235,7 +236,7 @@ func submitCloud(t *testing.T, s *tasks.Service, key, kind string, c compute.Inf
 	return task
 }
 func createSpec(name string) *compute.MachineCreateSpec {
-	return &compute.MachineCreateSpec{Name: name, Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast", Placement: compute.Placement{Required: map[string]string{"rack": "one"}}}
+	return &compute.MachineCreateSpec{MachineCreateOptions: compute.MachineCreateOptions{Name: name, Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast", Placement: compute.Placement{Required: map[string]string{"rack": "one"}}}}
 }
 func TestConcurrentCloudAdmissionUsesFreshInventory(t *testing.T) {
 	s, backend, volumes, _ := cloudFixture(t, 2)
@@ -590,7 +591,7 @@ func TestUnsupportedDisplayIsNotOfferedOrProvisioned(t *testing.T) {
 	vms := compute.NewVirtualMachineService(backend)
 	volumeService := compute.NewVolumeService(volumes)
 	manager := compute.NewVirtualMachineManager(vms, volumeService, cloudEvents{}, nil, compute.NewImageService(repo))
-	service := &compute.CloudService{VMs: vms, Volumes: volumeService, Nodes: compute.NewNodeService(cloudNodeBackend{cpus: 4}), Pools: compute.NewVolumePoolService(cloudPoolBackend{}), Manager: manager}
+	service := &compute.LibvirtCloudService{VMs: vms, Volumes: volumeService, Nodes: compute.NewNodeService(cloudNodeBackend{cpus: 4}), Pools: compute.NewVolumePoolService(cloudPoolBackend{}), Manager: manager}
 	offers, err := service.Offers(cloud)
 	if err != nil || len(offers) != 0 {
 		t.Fatalf("unsupported display offered: %+v %v", offers, err)

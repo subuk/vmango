@@ -34,7 +34,7 @@ func TestTaskAPIIdempotentAcceptanceCancellationAndRestartHistory(t *testing.T) 
 	authentication := testAuthService(t, cfg)
 	newAPI := func(s *tasks.Service) http.Handler {
 		t.Helper()
-		h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, nil, nil, &compute.VirtualMachineManager{Clouds: &compute.CloudService{Definitions: []compute.Cloud{{ID: "local"}}}}, nil, authentication, s)
+		h, err := newScopedTestAPI(cfg, zerolog.Nop(), nil, nil, nil, nil, nil, nil, &compute.VirtualMachineManager{Clouds: &compute.LibvirtCloudService{Definitions: []compute.LibvirtCloud{{Cloud: compute.Cloud{ID: "local"}}}}}, nil, authentication, s)
 		if err != nil {
 			t.Fatal(err)
 		}
