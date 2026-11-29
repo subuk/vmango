@@ -208,7 +208,18 @@ func (repo *VirtualMachineRepository) attachInterface(c *libvirtxml.Domain, nic 
 		return fmt.Errorf("VLAN configuration is unsupported; configure the host network infrastructure")
 	}
 	if nic.Mac == "" {
-		nic.Mac = generateMacAddress("52:54:00")
+		used := make(map[string]bool)
+		for _, iface := range c.Devices.Interfaces {
+			if iface.MAC != nil {
+				used[strings.ToLower(iface.MAC.Address)] = true
+			}
+		}
+		for _, iface := range observeRawInterfaces(c) {
+			used[strings.ToLower(iface.Mac)] = true
+		}
+		for nic.Mac == "" || used[nic.Mac] {
+			nic.Mac = generateMacAddress("52:54:00")
+		}
 	}
 	if nic.Binding.Kind() == compute.NetworkSocketVMNet {
 		return repo.attachSocketVMNet(c, nic)

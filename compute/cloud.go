@@ -53,13 +53,19 @@ type DataDiskSpec struct {
 	StorageClass string `json:"storage_class"`
 	SizeBytes    uint64 `json:"size_bytes"`
 }
+
+// InterfaceSpec selects the logical network for one new NIC.
+type InterfaceSpec struct {
+	Network string `json:"network" minLength:"1"`
+}
+
 type MachineCreateOptions struct {
 	Hostname         string                `json:"hostname,omitempty"`
 	Name             string                `json:"name"`
 	Image            string                `json:"image"`
 	InstanceType     string                `json:"instance_type"`
 	Zone             string                `json:"zone"`
-	Network          string                `json:"network"`
+	Interfaces       []InterfaceSpec       `json:"interfaces"`
 	StorageClass     string                `json:"storage_class"`
 	Placement        Placement             `json:"placement,omitempty"`
 	Start            bool                  `json:"start"`

@@ -6,7 +6,7 @@ weight: 3
 
 Vmango exposes configured clouds rather than asking users to assemble a libvirt
 domain. Administrators prepare hosts, pools and networks and define their private
-bindings. Users select an image, instance type, AZ, logical network and storage
+bindings. Users select an image, instance type, AZ, one or more logical networks and storage
 class. The scheduler assigns a host, shown read-only in the machine details.
 
 ## Configure a cloud
@@ -203,11 +203,14 @@ page and remain available through the read-only host diagnostic API
 under `/api/v1/administration/clouds/{cloud}/hosts/{node}/networks`. Administrators provision those networks
 outside Vmango.
 
-Interfaces select a configured logical network, resolved on the existing host.
-Interface attachment accepts `network` (a logical network ID) and optional `mac`.
-NIC model and VLAN are selected by the administrator's host network binding;
-`model`, `vlan` and other unsupported request fields are rejected. Observed
-interface responses retain `model` and `vlan` for diagnostics.
+Machine creation requires an ordered, nonempty `interfaces` array. Each entry
+selects a logical network with `{"network":"lan"}`. Several entries can select
+the same network. All selected networks must be available on the same host.
+To attach another NIC to a stopped VM, send a single `{"network":"lan"}` object.
+Vmango assigns the MAC address for each NIC and returns it in machine details.
+The image hardware profile selects the NIC model. The host binding determines
+how the NIC connects to the network. Machine details expose the observed
+model and VLAN for diagnostics.
 Custom network creation remains outside this workflow.
 
 Unmanaged VMs remain observable and counted. Ordinary mutations require adoption

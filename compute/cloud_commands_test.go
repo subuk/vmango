@@ -236,7 +236,7 @@ func submitCloud(t *testing.T, s *tasks.Service, key, kind string, c compute.Inf
 	return task
 }
 func createSpec(name string) *compute.MachineCreateSpec {
-	return &compute.MachineCreateSpec{MachineCreateOptions: compute.MachineCreateOptions{Name: name, Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast", Placement: compute.Placement{Required: map[string]string{"rack": "one"}}}}
+	return &compute.MachineCreateSpec{MachineCreateOptions: compute.MachineCreateOptions{Name: name, Image: "image", InstanceType: "small", Zone: "z", Interfaces: []compute.InterfaceSpec{{Network: "lan"}}, StorageClass: "fast", Placement: compute.Placement{Required: map[string]string{"rack": "one"}}}}
 }
 func TestConcurrentCloudAdmissionUsesFreshInventory(t *testing.T) {
 	s, backend, volumes, _ := cloudFixture(t, 2)
@@ -643,4 +643,60 @@ func (r *cloudVMBackend) SetAutostart(id, node string, enabled bool) error {
 	vm.Autostart = enabled
 	r.machines[node+"/"+id] = vm
 	return nil
+}
+
+func TestCreatePlacesEveryRequestedInterfaceOnOneHost(t *testing.T) {
+	h, machines, volumes, cloud := cloudFixtureHandler(t, 4, nil)
+	cloud.Networks = append(cloud.Networks, compute.CatalogEntry{ID: "private", Name: "Private"})
+	cloud.Hosts[1].Networks["private"] = compute.NetworkBinding{Type: compute.NetworkBridge, Bridge: "br-private"}
+	delete(cloud.Hosts[1].Networks, "lan")
+	h.Clouds.Definitions[0] = cloud
+	spec := createSpec("router")
+	spec.Placement = compute.Placement{}
+	spec.Interfaces = []compute.InterfaceSpec{{Network: "lan"}, {Network: "private"}, {Network: "lan"}}
+	command := compute.NewCommand("machine.create", compute.InfrastructureCommand{CloudID: "c", CreateSpec: spec})
+	if _, err := h.Prepare(command); !errors.Is(err, compute.ErrInvalid) || machines.mutations != 0 || volumes.created != 0 {
+		t.Fatalf("disjoint bindings: err=%v VMs=%d volumes=%d", err, machines.mutations, volumes.created)
+	}
+	cloud.Hosts[1].Networks["lan"] = compute.NetworkBinding{Type: compute.NetworkLibvirt, Network: "host-b-lan"}
+	repo, err := filesystem.NewTaskRepository(filepath.Join(t.TempDir(), "tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { repo.Close() })
+	service := tasks.New(repo, h, zerolog.Nop())
+	submit := func() tasks.Task {
+		task, err := service.Submit(tasks.Identity{ID: "admin"}, "three-interfaces", command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	task := submit()
+	if submit().ID != task.ID {
+		t.Fatal("retry created another task")
+	}
+	runCloudService(t, service)
+	if got := awaitCloudTask(t, service, task.ID); got.State != tasks.Succeeded {
+		t.Fatal(got)
+	}
+	if len(machines.machines) != 1 {
+		t.Fatal(machines.machines)
+	}
+	for _, vm := range machines.machines {
+		if vm.NodeId != "b" || len(vm.Interfaces) != len(spec.Interfaces) {
+			t.Fatal(vm)
+		}
+		for i, nic := range vm.Interfaces {
+			id := spec.Interfaces[i].Network
+			if nic.LogicalNetwork != id || nic.Binding == nil || *nic.Binding != cloud.Hosts[1].Networks[id] {
+				t.Fatal(i, nic)
+			}
+		}
+	}
+	spec.Interfaces[1].Network = "missing"
+	var invalid *compute.ValidationError
+	if err := h.Clouds.ValidateCreate(cloud, *spec); !errors.As(err, &invalid) || invalid.Field != "interfaces[1].network" {
+		t.Fatal("missing indexed validation error", err)
+	}
 }

@@ -675,17 +675,13 @@ func awaitAPITask(t *testing.T, h http.Handler, accepted *httptest.ResponseRecor
 
 func TestAttachInterfaceRejectsUnsupportedFields(t *testing.T) {
 	h := newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, nil, nil, nil, nil, nil, nil)
-	for _, field := range []string{`"model":"e1000"`, `"vlan":42`, `"vlan":0`, `"unexpected":true`} {
+	for _, field := range []string{`"mac":"52:54:00:12:34:56"`, `"model":"e1000"`, `"vlan":42`, `"vlan":0`, `"unexpected":true`} {
 		t.Run(field, func(t *testing.T) {
 			w := apiRequest(h, "POST", "/api/v1/clouds/local/machines/v/interfaces", `{"network":"lan",`+field+`}`, true)
 			if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), "unexpected property") {
 				t.Fatalf("unsupported input was not rejected: %d %s", w.Code, w.Body)
 			}
 		})
-	}
-	iface := (apiInterface{Network: "lan", MAC: "52:54:00:12:34:56"}).domain()
-	if iface.NetworkName != "lan" || iface.Mac != "52:54:00:12:34:56" || iface.Model != "" || iface.AccessVlan != 0 {
-		t.Fatalf("unexpected interface input mapping: %+v", iface)
 	}
 	observed := vmDTO(compute.LibvirtBackendKind, &compute.VirtualMachine{Memory: compute.NewSize(1, compute.SizeUnitG), Interfaces: []*compute.VirtualMachineAttachedInterface{{LogicalNetwork: "lan", Model: "virtio", AccessVlan: 7}}})
 	if observed.Interfaces[0].Model != "virtio" || observed.Interfaces[0].VLAN != 7 {
@@ -697,7 +693,7 @@ func TestCatalogOperationsRejectPolicyOverrides(t *testing.T) {
 	h := newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, nil, nil, nil, nil, nil, nil)
 	for _, field := range []string{`"autostart":true`, `"guest_agent":false`, `"graphics":"none"`, `"graphics_listen":"127.0.0.2"`, `"video_model":"qxl"`} {
 		for _, input := range []struct{ path, body string }{
-			{"/api/v1/clouds/local/machines", `{"name":"v","image":"image","instance_type":"small","zone":"z","network":"lan","storage_class":"fast","start":false,` + field + `}`},
+			{"/api/v1/clouds/local/machines", `{"name":"v","image":"image","instance_type":"small","zone":"z","interfaces":[{"network":"lan"}],"storage_class":"fast","start":false,` + field + `}`},
 			{"/api/v1/clouds/local/machines/v/instance-type", `{"instance_type":"small",` + field + `}`},
 		} {
 			w := apiRequest(h, "POST", input.path, input.body, true)
@@ -735,5 +731,20 @@ func TestMachineSubmissionRecoveryDoesNotRequireRouting(t *testing.T) {
 	}
 	if newRequest := submit("new-uuid-operation"); newRequest.Code != 503 {
 		t.Fatalf("new operation ignored host failure: %d %s", newRequest.Code, newRequest.Body)
+	}
+}
+
+func TestMachineCreateRequiresNetworkOnlyInterfaces(t *testing.T) {
+	h := newTestAPI(t, apiTestConfig(t), zerolog.Nop(), nil, nil, nil, nil, nil, nil, nil, nil)
+	for _, extra := range []string{
+		`}`, `,"network":"lan"}`, `,"network":"lan","interfaces":[{"network":"lan"}]}`,
+		`,"interfaces":null}`, `,"interfaces":[]}`, `,"interfaces":[{}]}`,
+		`,"interfaces":[{"network":""}]}`, `,"interfaces":[{"network":"lan","mac":"52:54:00:12:34:56"}]}`,
+	} {
+		body := `{"name":"vm","image":"image","instance_type":"small","zone":"z","storage_class":"fast","start":false` + extra
+		w := apiRequest(h, "POST", "/api/v1/clouds/local/machines", body, true)
+		if w.Code != http.StatusUnprocessableEntity {
+			t.Errorf("%s: %d %s", body, w.Code, w.Body)
+		}
 	}
 }

@@ -136,6 +136,7 @@ func (h *CommandHandler) prepareCloud(command tasks.Command, c InfrastructureCom
 			return command, c, err
 		}
 		var policyErrors []string
+		matchedBindings := false
 		for _, host := range cloud.Hosts {
 			if host.Zone != c.CreateSpec.Zone {
 				continue
@@ -143,10 +144,11 @@ func (h *CommandHandler) prepareCloud(command tasks.Command, c InfrastructureCom
 			if _, ok := host.Storage[c.CreateSpec.StorageClass]; !ok {
 				continue
 			}
-			network, ok := host.Networks[c.CreateSpec.Network]
-			if !ok {
+			interfaces, err := host.bindInterfaces(c.CreateSpec.Interfaces)
+			if err != nil {
 				continue
 			}
+			matchedBindings = true
 			binding, err := h.VMs.SnapshotCreationBinding(host.Node)
 			if err != nil {
 				policyErrors = append(policyErrors, host.Node+": "+safePolicyFailure(err))
@@ -158,13 +160,16 @@ func (h *CommandHandler) prepareCloud(command tasks.Command, c InfrastructureCom
 				if !hasPolicyBackend {
 					return command, c, ErrUnavailable
 				}
-				vm := &VirtualMachine{NodeId: host.Node, Name: c.CreateSpec.Name, Arch: image.Arch, VCpus: selectedType.VCPUs, Memory: NewSize(selectedType.MemoryBytes, SizeUnitB), Config: &VirtualMachineConfig{Hostname: c.CreateSpec.Name, Userdata: []byte(c.CreateSpec.UserData), Keys: c.AcceptedKeys}, Metadata: &MachineMetadata{Cloud: cloud.ID, Image: image.ID}, Interfaces: []*VirtualMachineAttachedInterface{network.Interface(c.CreateSpec.Network)}}
+				vm := &VirtualMachine{NodeId: host.Node, Name: c.CreateSpec.Name, Arch: image.Arch, VCpus: selectedType.VCPUs, Memory: NewSize(selectedType.MemoryBytes, SizeUnitB), Config: &VirtualMachineConfig{Hostname: c.CreateSpec.Name, Userdata: []byte(c.CreateSpec.UserData), Keys: c.AcceptedKeys}, Metadata: &MachineMetadata{Cloud: cloud.ID, Image: image.ID}, Interfaces: interfaces}
 				if err := backend.ResolveHardware(vm, image.BackendPolicy, binding); err != nil {
 					policyErrors = append(policyErrors, host.Node+": "+safePolicyFailure(err))
 					continue
 				}
 				c.CandidatePolicies[host.Node] = append(json.RawMessage(nil), vm.AppliedPolicy...)
 			}
+		}
+		if !matchedBindings {
+			return command, c, invalid("interfaces", "No host in the selected zone binds every requested network and the storage class.")
 		}
 		if len(image.BackendPolicy) != 0 && len(c.CandidatePolicies) == 0 {
 			return command, c, invalid("hardware_profile", "No host supports the selected image policy: "+strings.Join(policyErrors, "; "))
@@ -423,6 +428,9 @@ func (h *CommandHandler) executeCloud(ctx context.Context, command tasks.Command
 	}
 	var inventory []HostInventory
 	if c.CreateSpec != nil {
+		if c.Version == InfrastructureCommandVersion && c.CreateSpec.LegacyNetwork != "" {
+			c.CreateSpec.Interfaces = []InterfaceSpec{{Network: c.CreateSpec.LegacyNetwork}}
+		}
 		images := h.Manager.images.ForCloud(cloud.ID).Snapshot(c.Images, nil, true)
 		images.AcceptedSources = c.AcceptedImageSources
 		images.AcceptedBindings = c.AcceptedImageBindings

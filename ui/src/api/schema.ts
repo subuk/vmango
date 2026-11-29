@@ -1481,10 +1481,6 @@ export interface components {
             /** @enum {string} */
             video_model: "none" | "cirrus" | "qxl" | "virtio" | "vmvga";
         };
-        ApiInterface: {
-            mac?: string;
-            network: string;
-        };
         ApiKey: {
             comment: string;
             fingerprint: string;
@@ -1522,9 +1518,9 @@ export interface components {
             hostname?: string;
             image: string;
             instance_type: string;
+            interfaces: components["schemas"]["InterfaceSpec"][];
             keys?: string[] | null;
             name: string;
-            network: string;
             new_disks?: components["schemas"]["DataDiskSpec"][] | null;
             placement?: components["schemas"]["Placement"];
             start: boolean;
@@ -2066,6 +2062,9 @@ export interface components {
             name: string;
             /** Format: int64 */
             vcpus: number;
+        };
+        InterfaceSpec: {
+            network: string;
         };
         KVM: {
             hidden?: boolean;
@@ -6970,7 +6969,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ApiInterface"];
+                "application/json": components["schemas"]["InterfaceSpec"];
             };
         };
         responses: {

@@ -22,6 +22,14 @@ func VolumeRef(node, path string) tasks.ResourceRef {
 // Older commands remain historical and require a fresh request, never replay.
 const InfrastructureCommandVersion = 5
 
+// New create commands carry the complete list of requested interfaces.
+// Other operations retain their existing payloads and idempotency keys.
+const machineCreateInterfacesVersion = 6
+
+func supportedCommandVersion(version int) bool {
+	return version == InfrastructureCommandVersion || version == machineCreateInterfacesVersion
+}
+
 type InfrastructureCommand struct {
 	CandidateSettings     map[string]VirtualMachineManagerNodeSettings `json:",omitempty"`
 	CandidatePolicies     map[string]json.RawMessage                   `json:",omitempty"`
@@ -74,6 +82,9 @@ type InfrastructureCommand struct {
 
 func NewCommand(kind string, c InfrastructureCommand) tasks.Command {
 	c.Version = InfrastructureCommandVersion
+	if c.CreateSpec != nil {
+		c.Version = machineCreateInterfacesVersion
+	}
 	if len(c.KeyIDs) == 0 {
 		c.KeyIDs = nil
 	}
@@ -135,7 +146,7 @@ func (h *CommandHandler) destination(node, pool, name string) (tasks.ResourceRef
 
 func (h *CommandHandler) prepare(command tasks.Command) (tasks.Command, error) {
 	var c InfrastructureCommand
-	if err := json.Unmarshal(command.Payload, &c); err != nil || c.Version != InfrastructureCommandVersion {
+	if err := json.Unmarshal(command.Payload, &c); err != nil || !supportedCommandVersion(c.Version) {
 		return command, ErrInvalid
 	}
 	if h.Clouds != nil {
@@ -443,7 +454,7 @@ func validateAcceptedImageContext(c InfrastructureCommand) error {
 
 func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, progress *tasks.Execution) error {
 	var c InfrastructureCommand
-	if err := json.Unmarshal(command.Payload, &c); err != nil || c.Version != InfrastructureCommandVersion {
+	if err := json.Unmarshal(command.Payload, &c); err != nil || !supportedCommandVersion(c.Version) {
 		return ErrInvalid
 	}
 	if err := validateAcceptedImageContext(c); err != nil {
@@ -686,7 +697,11 @@ func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, pro
 			found := false
 			for _, iface := range vm.Interfaces {
 				if attach {
-					found = found || (iface.NetworkName == c.Interface.NetworkName && (c.Interface.Mac == "" || strings.EqualFold(iface.Mac, c.Interface.Mac)) && iface.Model == c.Interface.Model && iface.AccessVlan == c.Interface.AccessVlan)
+					sameNetwork := iface.NetworkName == c.Interface.NetworkName
+					if c.Interface.LogicalNetwork != "" {
+						sameNetwork = iface.LogicalNetwork == c.Interface.LogicalNetwork
+					}
+					found = found || (sameNetwork && strings.EqualFold(iface.Mac, c.Interface.Mac) && iface.Model == c.Interface.Model && iface.AccessVlan == c.Interface.AccessVlan)
 				} else {
 					found = found || strings.EqualFold(iface.Mac, c.MAC)
 				}

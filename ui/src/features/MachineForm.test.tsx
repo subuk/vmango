@@ -110,6 +110,7 @@ afterEach(() => {
     cleanup();
     request.mockReset();
     catalog.offers.splice(1);
+    catalog.networks.splice(1);
     catalog.images.splice(1);
     catalog.storage_classes.splice(1);
     catalog.offers[0].storage_classes = ["fast"];
@@ -161,7 +162,7 @@ it("uses compatible catalog defaults without low-level host or disk controls", a
                 image: "ubuntu",
                 instance_type: "small",
                 zone: "z",
-                network: "lan",
+                interfaces: [{ network: "lan" }],
                 storage_class: "fast",
                 placement: { required: {}, preferred: { rack: "two" } },
             }),
@@ -528,4 +529,51 @@ it("keeps a display label separate from an explicit guest hostname", async () =>
             expect.objectContaining({ namespace: undefined }),
         ),
     );
+});
+
+it("requires an explicit choice to attach a second NIC to the same network", async () => {
+    show();
+    await screen.findByText(/2 vCPU/);
+    const button = screen.getByRole("button", {
+        name: "Create machine",
+    }) as HTMLButtonElement;
+    await userEvent.type(
+        screen.getByRole("textbox", { name: "Machine name" }),
+        "router",
+    );
+    await userEvent.click(
+        screen.getByRole("button", { name: "Add interface" }),
+    );
+    expect(button.disabled).toBe(true);
+    await userEvent.click(
+        screen.getByRole("combobox", { name: "Network for interface 2" }),
+    );
+    await userEvent.click(screen.getByRole("option", { name: "LAN" }));
+    await userEvent.click(
+        screen.getByRole("button", { name: "Add interface" }),
+    );
+    await userEvent.click(
+        screen.getByRole("button", { name: "Remove interface 3" }),
+    );
+    request.mockResolvedValueOnce({ task: { id: "router" } });
+    await userEvent.click(button);
+    expect(request.mock.calls[0][2].interfaces).toEqual([
+        { network: "lan" },
+        { network: "lan" },
+    ]);
+});
+
+it("offers a second network only when a single host supports both", async () => {
+    catalog.networks.push({ id: "isolated", name: "Isolated" });
+    catalog.offers.push({ ...catalog.offers[0], networks: ["isolated"] });
+    show();
+    await screen.findByText(/2 vCPU/);
+    await userEvent.click(
+        screen.getByRole("button", { name: "Add interface" }),
+    );
+    await userEvent.click(
+        screen.getByRole("combobox", { name: "Network for interface 2" }),
+    );
+    expect(screen.getByRole("option", { name: "LAN" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Isolated" })).toBeNull();
 });

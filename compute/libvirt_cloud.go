@@ -34,6 +34,21 @@ type CloudHost struct {
 	Storage            map[string]StorageBinding
 }
 
+func (h CloudHost) bindInterfaces(specs []InterfaceSpec) ([]*VirtualMachineAttachedInterface, error) {
+	if len(specs) == 0 {
+		return nil, invalid("interfaces", "Select at least one network interface.")
+	}
+	interfaces := make([]*VirtualMachineAttachedInterface, 0, len(specs))
+	for i, spec := range specs {
+		binding, ok := h.Networks[spec.Network]
+		if !ok {
+			return nil, invalid(fmt.Sprintf("interfaces[%d].network", i), fmt.Sprintf("Network %q is unavailable on host %s.", spec.Network, h.Node))
+		}
+		interfaces = append(interfaces, binding.Interface(spec.Network))
+	}
+	return interfaces, nil
+}
+
 func (c LibvirtCloud) Host(node string) (CloudHost, bool) {
 	for _, h := range c.Hosts {
 		if h.Node == node {
@@ -113,9 +128,10 @@ type LocalDiskRef struct {
 }
 
 // MachineCreateSpec is the accepted libvirt request, including resolved local
-// disk addresses in the version 5 wire format.
+// disk addresses. LegacyNetwork is only read when recovering a version 5 task.
 type MachineCreateSpec struct {
 	MachineCreateOptions
+	LegacyNetwork string         `json:"network,omitempty"`
 	ExistingDisks []LocalDiskRef `json:"existing_disks,omitempty"`
 }
 

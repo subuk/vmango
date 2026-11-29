@@ -155,7 +155,7 @@ func TestCloudInitTemplateAPIMachineSubmission(t *testing.T) {
 		t.Fatal(err)
 	}
 	id, revision := uuid.NewString(), uuid.NewString()
-	body := fmt.Sprintf(`{"name":"vm","image":"ubuntu","instance_type":"small","zone":"z","network":"lan","storage_class":"fast","start":false,"user_data_template":{"id":%q,"revision":%q}}`, id, revision)
+	body := fmt.Sprintf(`{"name":"vm","image":"ubuntu","instance_type":"small","zone":"z","interfaces":[{"network":"lan"}],"storage_class":"fast","start":false,"user_data_template":{"id":%q,"revision":%q}}`, id, revision)
 	w := apiRequest(h, "POST", "/api/v1/clouds/local/machines", body, true)
 	if w.Code != 202 {
 		t.Fatalf("submit template reference: %d %s", w.Code, w.Body)

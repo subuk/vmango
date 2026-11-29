@@ -130,23 +130,27 @@ func TestAcceptedCommandRejectsIncompleteNestedPlansAndBindings(t *testing.T) {
 	}
 }
 
-func TestNativeNetworkRecordsRetainLogicalIdentity(t *testing.T) {
-	for _, binding := range []compute.NetworkBinding{{Type: compute.NetworkLibvirt, Network: "backend"}, {Type: compute.NetworkBridge, Bridge: "br0"}} {
+func TestRepeatedNetworkRecordsRetainDistinctIdentity(t *testing.T) {
+	for _, binding := range []compute.NetworkBinding{{Type: compute.NetworkLibvirt, Network: "backend"}, {Type: compute.NetworkBridge, Bridge: "br0"}, {Type: compute.NetworkSocketVMNet, Socket: "/tmp/test.sock"}} {
 		vm := &compute.VirtualMachine{Id: "vm", Metadata: &compute.MachineMetadata{Cloud: "cloud", Zone: "zone", CPURequest: 1, MemoryRequestBytes: 512 << 20}}
 		c := newDomainConfig(vm, &x.DomainCaps{Arch: "aarch64"})
 		c.Memory = &x.DomainMemory{Value: 512, Unit: "MiB"}
 		c.VCPU = &x.DomainVCPU{Value: 1}
-		nic := binding.Interface("logical")
-		nic.Model = "virtio"
-		vm.Interfaces = []*compute.VirtualMachineAttachedInterface{nic}
-		if err := (&VirtualMachineRepository{}).attachInterface(c, nic); err != nil {
-			t.Fatal(err)
+		for range 2 {
+			nic := binding.Interface("logical")
+			nic.Model = "virtio"
+			vm.Interfaces = append(vm.Interfaces, nic)
+			if err := (&VirtualMachineRepository{}).attachInterface(c, nic); err != nil {
+				t.Fatal(err)
+			}
 		}
 		if err := recordAttachments(c, vm); err != nil {
 			t.Fatal(err)
 		}
-		if source := c.Devices.Interfaces[0].Source.Network; source != nil {
-			source.Bridge, source.PortID = "virbr0", "runtime-port"
+		for _, iface := range c.Devices.Interfaces {
+			if source := iface.Source.Network; source != nil {
+				source.Bridge, source.PortID = "virbr0", "runtime-port"
+			}
 		}
 		raw, _ := c.Marshal()
 		var restart x.Domain
@@ -160,8 +164,13 @@ func TestNativeNetworkRecordsRetainLogicalIdentity(t *testing.T) {
 		if err := compute.ValidateAttachments(observed, observed.Metadata.Attachments); err != nil {
 			t.Fatal(err)
 		}
-		if observed.Interfaces[0].LogicalNetwork != "logical" || *observed.Interfaces[0].Binding != binding {
-			t.Fatal(observed.Interfaces[0])
+		if len(observed.Interfaces) != 2 || observed.Interfaces[0].Mac == observed.Interfaces[1].Mac {
+			t.Fatalf("expected two distinct NICs: %+v", observed.Interfaces)
+		}
+		for i, nic := range observed.Interfaces {
+			if nic.LogicalNetwork != "logical" || *nic.Binding != binding || nic.Mac == "" || nic.Mac != vm.Interfaces[i].Mac {
+				t.Fatal(nic)
+			}
 		}
 	}
 }
@@ -183,4 +192,56 @@ func TestRawInterfaceRemovalPreservesUnrelatedArguments(t *testing.T) {
 	if len(args) != 3 || args[1].Value != "virtio-blk-device,drive=disk" {
 		t.Fatal(args)
 	}
+}
+
+func TestMixedInterfaceOrderSurvivesAttachAndDetach(t *testing.T) {
+	vm := &compute.VirtualMachine{Id: "vm", Metadata: &compute.MachineMetadata{Cloud: "cloud", Zone: "zone", CPURequest: 1, MemoryRequestBytes: 512 << 20}}
+	c := newDomainConfig(vm, &x.DomainCaps{Arch: "aarch64"})
+	c.Memory = &x.DomainMemory{Value: 512, Unit: "MiB"}
+	c.VCPU = &x.DomainVCPU{Value: 1}
+	attach := func(net string, binding compute.NetworkBinding) *compute.VirtualMachineAttachedInterface {
+		t.Helper()
+		nic := binding.Interface(net)
+		nic.Model = "virtio"
+		if err := (&VirtualMachineRepository{}).attachInterface(c, nic); err != nil {
+			t.Fatal(err)
+		}
+		return nic
+	}
+	read := func(want ...*compute.VirtualMachineAttachedInterface) {
+		t.Helper()
+		observed, err := observedAttachments(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(observed.Interfaces) != len(want) {
+			t.Fatal(observed.Interfaces)
+		}
+		for i, nic := range want {
+			got := observed.Interfaces[i]
+			if got.Mac != nic.Mac || got.LogicalNetwork != nic.LogicalNetwork {
+				t.Fatal(i, got, nic)
+			}
+		}
+	}
+	raw := compute.NetworkBinding{Type: compute.NetworkSocketVMNet, Socket: "/tmp/test.sock"}
+	first := attach("external", raw)
+	second := attach("internal", compute.NetworkBinding{Type: compute.NetworkUser})
+	vm.Interfaces = []*compute.VirtualMachineAttachedInterface{first, second}
+	if err := recordAttachments(c, vm); err != nil {
+		t.Fatal(err)
+	}
+	read(first, second)
+	third := attach("external", raw)
+	if err := updateAttachmentRecords(c, nil, third); err != nil {
+		t.Fatal(err)
+	}
+	read(first, second, third)
+	if err := detachRawInterface(c, first.Mac); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateAttachmentRecords(c, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	read(second, third)
 }

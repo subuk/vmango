@@ -158,8 +158,8 @@ pinned downloadable images that are prepared lazily on the selected hypervisor;
 manual image downloads are not required for that catalog. Administrators may
 also register an existing source volume as described in the image guide.
 
-Users select a cloud, image, instance type, availability zone, logical network
-and storage class. The scheduler chooses the host. Creation accepts catalog
+Users select a cloud, image, instance type, availability zone, one or more logical
+networks and a storage class. The scheduler chooses the host. Creation accepts catalog
 references, SSH keys and optional cloud-init user data; it does not accept raw
 pool names, image paths or image-policy overrides. See the
 [API creation example](docs/API.md#create-a-vm) for automation.

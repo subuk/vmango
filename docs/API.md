@@ -133,10 +133,14 @@ Paths below are relative to `/api/v1`.
 placement. Standalone disk creation uses `name`, `zone`, `storage_class` and
 `size_bytes`; it has no host or raw-pool input.
 
-Interface attachment accepts `network` (a logical network ID) and optional `mac`.
-NIC model and VLAN are selected by the administrator's host network binding;
-`model`, `vlan` and other unsupported request fields are rejected. Observed
-interface responses retain `model` and `vlan` for diagnostics.
+Machine creation requires an ordered, nonempty `interfaces` array. Each entry
+selects a logical network with `{"network":"lan"}`. Several entries can select
+the same network. All selected networks must be available on the same host.
+To attach another NIC to a stopped VM, send a single `{"network":"lan"}` object.
+Vmango assigns the MAC address for each NIC and returns it in machine details.
+The image hardware profile selects the NIC model. The host binding determines
+how the NIC connects to the network. Machine details expose the observed
+model and VLAN for diagnostics.
 
 All former `/hosts...` API routes, host-segment volume routes and legacy
 `/nodes/...`, `/vms`, `/volumes` and `/networks` endpoints are removed. Authenticated
@@ -316,7 +320,7 @@ Example `vm.json` (replace the image, instance type, zone, storage class and net
   "instance_type": "small",
   "zone": "local",
   "storage_class": "standard",
-  "network": "lan",
+  "interfaces": [{"network": "lan"}],
   "start": true,
   "user_data": "#cloud-config\npackages: [curl]\n"
 }

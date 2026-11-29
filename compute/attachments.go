@@ -107,13 +107,15 @@ func ApplyAttachmentMetadata(vm *VirtualMachine, m *AttachmentMetadata) error {
 			}
 		}
 	}
-	for _, r := range m.Networks {
-		for _, n := range vm.Interfaces {
-			if n.DeviceID == r.ID {
-				b := r.Binding
-				n.Binding, n.LogicalNetwork, n.Managed = &b, r.LogicalNetwork, r.Managed
-			}
-		}
+	byID := make(map[string]*VirtualMachineAttachedInterface, len(vm.Interfaces))
+	for _, n := range vm.Interfaces {
+		byID[n.DeviceID] = n
+	}
+	for i, r := range m.Networks {
+		n := byID[r.ID]
+		b := r.Binding
+		n.Binding, n.LogicalNetwork, n.Managed = &b, r.LogicalNetwork, r.Managed
+		vm.Interfaces[i] = n
 	}
 	return nil
 }

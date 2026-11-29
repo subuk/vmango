@@ -25,11 +25,6 @@ type apiDisk struct {
 	Bus      string `json:"bus,omitempty" enum:"virtio,scsi,ide,sata"`
 }
 
-type apiInterface struct {
-	Network string `json:"network" minLength:"1"`
-	MAC     string `json:"mac,omitempty"`
-}
-
 type apiReadInterface struct {
 	DeviceID    string                  `json:"device_id,omitempty"`
 	Binding     *compute.NetworkBinding `json:"binding,omitempty"`
@@ -167,9 +162,6 @@ func vmDTO(kind string, vm *compute.VirtualMachine) apiVM {
 func volumeID(node, path string) string { return (compute.VolumeAddress{Host: node, Path: path}).ID() }
 func (d apiDisk) domain(path string) *compute.VirtualMachineAttachedVolume {
 	return &compute.VirtualMachineAttachedVolume{Path: path, Alias: d.Alias, DeviceType: compute.NewDeviceType(d.Device), DeviceBus: compute.NewDeviceBus(d.Bus)}
-}
-func (n apiInterface) domain() *compute.VirtualMachineAttachedInterface {
-	return &compute.VirtualMachineAttachedInterface{NetworkName: n.Network, Mac: n.MAC}
 }
 
 type apiVolume struct {

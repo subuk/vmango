@@ -95,18 +95,16 @@ func recordAttachments(c *x.Domain, desired *compute.VirtualMachine) error {
 		}
 		m.Disks = append(m.Disks, r)
 	}
+	observedByMAC := make(map[string]*compute.VirtualMachineAttachedInterface, len(observed.Interfaces))
 	for _, n := range observed.Interfaces {
-		var wanted *compute.VirtualMachineAttachedInterface
-		for _, want := range desired.Interfaces {
-			if strings.EqualFold(want.Mac, n.Mac) {
-				wanted = want
-				break
-			}
-		}
-		if wanted == nil || wanted.Binding == nil || wanted.LogicalNetwork == "" {
+		observedByMAC[strings.ToLower(n.Mac)] = n
+	}
+	for _, want := range desired.Interfaces {
+		n := observedByMAC[strings.ToLower(want.Mac)]
+		if n == nil || want.Binding == nil || want.LogicalNetwork == "" {
 			return fmt.Errorf("network attachment lacks an accepted logical network and binding")
 		}
-		m.Networks = append(m.Networks, compute.NetworkAttachment{ID: n.DeviceID, MAC: n.Mac, Model: n.Model, LogicalNetwork: wanted.LogicalNetwork, Binding: *wanted.Binding, Observation: n.Observation, Managed: true})
+		m.Networks = append(m.Networks, compute.NetworkAttachment{ID: n.DeviceID, MAC: n.Mac, Model: n.Model, LogicalNetwork: want.LogicalNetwork, Binding: *want.Binding, Observation: n.Observation, Managed: true})
 	}
 	if err := compute.ValidateAttachments(observed, m); err != nil {
 		return err
@@ -187,17 +185,24 @@ func updateAttachmentRecords(c *x.Domain, disk *compute.VirtualMachineAttachedVo
 			}
 		}
 	}
+	byID := make(map[string]*compute.VirtualMachineAttachedInterface, len(vm.Interfaces))
 	for _, n := range vm.Interfaces {
-		for _, r := range old.Networks {
-			if r.ID == n.DeviceID && r.MAC == n.Mac {
-				b := r.Binding
-				n.Binding, n.LogicalNetwork, n.Managed = &b, r.LogicalNetwork, r.Managed
-			}
-		}
-		if nic != nil && strings.EqualFold(nic.Mac, n.Mac) {
-			n.Binding, n.LogicalNetwork, n.Managed = nic.Binding, nic.LogicalNetwork, true
+		byID[n.DeviceID] = n
+	}
+	// Libvirt reports XML devices and raw QEMU devices separately. Keep the
+	// accepted order of surviving NICs and append the new NIC, if any.
+	ordered := make([]*compute.VirtualMachineAttachedInterface, 0, len(vm.Interfaces))
+	for _, r := range old.Networks {
+		if n := byID[r.ID]; n != nil && n.Mac == r.MAC {
+			b := r.Binding
+			n.Binding, n.LogicalNetwork, n.Managed = &b, r.LogicalNetwork, r.Managed
+			ordered = append(ordered, n)
 		}
 	}
+	if nic != nil {
+		ordered = append(ordered, nic)
+	}
+	vm.Interfaces = ordered
 	return recordAttachments(c, vm)
 }
 

@@ -92,7 +92,7 @@ type apiMachineCreate struct {
 	Image            string                        `json:"image"`
 	InstanceType     string                        `json:"instance_type"`
 	Zone             string                        `json:"zone"`
-	Network          string                        `json:"network"`
+	Interfaces       []compute.InterfaceSpec       `json:"interfaces" minItems:"1" nullable:"false"`
 	StorageClass     string                        `json:"storage_class"`
 	Placement        compute.Placement             `json:"placement,omitempty"`
 	Start            bool                          `json:"start"`
@@ -107,7 +107,7 @@ type apiExistingDisk struct {
 }
 
 func (in apiMachineCreate) request(cloudID string) compute.MachineRequest {
-	spec := compute.MachineCreateOptions{Hostname: in.Hostname, Name: in.Name, Image: in.Image, InstanceType: in.InstanceType, Zone: in.Zone, Network: in.Network, StorageClass: in.StorageClass, Placement: in.Placement, Start: in.Start, KeyIDs: in.KeyIDs, UserData: in.UserData, UserDataTemplate: in.UserDataTemplate, Disks: in.Disks}
+	spec := compute.MachineCreateOptions{Hostname: in.Hostname, Name: in.Name, Image: in.Image, InstanceType: in.InstanceType, Zone: in.Zone, Interfaces: in.Interfaces, StorageClass: in.StorageClass, Placement: in.Placement, Start: in.Start, KeyIDs: in.KeyIDs, UserData: in.UserData, UserDataTemplate: in.UserDataTemplate, Disks: in.Disks}
 	request := compute.MachineRequest{CloudID: cloudID, CreateSpec: &spec}
 	for _, disk := range in.ExistingDisks {
 		request.ExistingVolumeIDs = append(request.ExistingVolumeIDs, disk.VolumeID)

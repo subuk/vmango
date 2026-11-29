@@ -50,7 +50,7 @@ func (s *VirtualMachineService) SetAutostart(id, node string, enabled bool) erro
 
 func (h *CommandHandler) CheckCommandCompatibility(command tasks.Command) error {
 	var envelope struct{ Version int }
-	if json.Unmarshal(command.Payload, &envelope) != nil || envelope.Version != InfrastructureCommandVersion {
+	if json.Unmarshal(command.Payload, &envelope) != nil || !supportedCommandVersion(envelope.Version) {
 		return fmt.Errorf("task was accepted before an incompatible upgrade; migrate configuration and resubmit (see https://github.com/subuk/vmango/blob/master/docs/HARDWARE-PROFILES-MIGRATION.md)")
 	}
 	if h.VMs == nil {

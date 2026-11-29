@@ -147,7 +147,7 @@ func TestHostlessCloudWorkloadAPI(t *testing.T) {
 	if err := json.Unmarshal(request("GET", "", "", 200).Body.Bytes(), &catalog); err != nil || len(catalog.Offers) != 1 || catalog.Offers[0].Image != "linux" || len(catalog.Placement.Modes) != 0 {
 		t.Fatal(catalog, err)
 	}
-	created := awaitAPITask(t, h, request("POST", "/machines", `{"name":"web","image":"linux","instance_type":"small","zone":"","network":"","storage_class":"","start":true}`, 202))
+	created := awaitAPITask(t, h, request("POST", "/machines", `{"name":"web","image":"linux","instance_type":"small","zone":"","interfaces":[{"network":"public"}],"storage_class":"","start":true}`, 202))
 	if len(created.Resources) != 1 || created.Resources[0].Scope != "remote" || created.Resources[0].ID != "instance-123" {
 		t.Fatal(created.Resources)
 	}

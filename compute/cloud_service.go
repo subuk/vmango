@@ -296,8 +296,16 @@ func (s *LibvirtCloudService) ValidateCreate(c LibvirtCloud, spec MachineCreateS
 	if !resourceName.MatchString(spec.Name) {
 		return invalid("name", "Invalid machine name.")
 	}
-	if !hasEntry(c.Zones, spec.Zone) || !hasEntry(c.Networks, spec.Network) || !hasStorageClass(c.StorageClasses, spec.StorageClass) {
-		return invalid("zone", "Select a configured zone, network and storage class.")
+	if !hasEntry(c.Zones, spec.Zone) || !hasStorageClass(c.StorageClasses, spec.StorageClass) {
+		return invalid("zone", "Select a configured zone and storage class.")
+	}
+	if len(spec.Interfaces) == 0 {
+		return invalid("interfaces", "Select at least one network interface.")
+	}
+	for i, nic := range spec.Interfaces {
+		if !hasEntry(c.Networks, nic.Network) {
+			return invalid(fmt.Sprintf("interfaces[%d].network", i), "Select a configured network.")
+		}
 	}
 	if !slices.Contains(c.Images, spec.Image) {
 		return invalid("image", "Image is not in this cloud catalog.")
@@ -420,12 +428,12 @@ func (s *LibvirtCloudService) resolveCreate(manager *VirtualMachineManager, c Li
 			if !ok {
 				return InfrastructureCommand{}, fmt.Errorf("storage class is not bound on host")
 			}
-			network, ok := h.Networks[spec.Network]
-			if !ok {
-				return InfrastructureCommand{}, fmt.Errorf("logical network is not bound on host")
+			interfaces, err := h.bindInterfaces(spec.Interfaces)
+			if err != nil {
+				return InfrastructureCommand{}, err
 			}
 
-			vm := &VirtualMachine{Id: uuid.NewString(), Name: spec.Name, NodeId: h.Node, Arch: image.Arch, VCpus: t.VCPUs, Memory: NewSize(t.MemoryBytes, SizeUnitB), Config: &VirtualMachineConfig{Hostname: spec.Name, Userdata: []byte(spec.UserData)}, Interfaces: []*VirtualMachineAttachedInterface{network.Interface(spec.Network)}, Metadata: &MachineMetadata{Cloud: c.ID, Zone: h.Zone, InstanceType: t.ID, Image: image.ID, CPURequest: t.VCPUs, MemoryRequestBytes: t.MemoryBytes, MinimumMemoryBytes: image.MinimumMemoryBytes}}
+			vm := &VirtualMachine{Id: uuid.NewString(), Name: spec.Name, NodeId: h.Node, Arch: image.Arch, VCpus: t.VCPUs, Memory: NewSize(t.MemoryBytes, SizeUnitB), Config: &VirtualMachineConfig{Hostname: spec.Name, Userdata: []byte(spec.UserData)}, Interfaces: interfaces, Metadata: &MachineMetadata{Cloud: c.ID, Zone: h.Zone, InstanceType: t.ID, Image: image.ID, CPURequest: t.VCPUs, MemoryRequestBytes: t.MemoryBytes, MinimumMemoryBytes: image.MinimumMemoryBytes}}
 			if spec.Hostname != "" {
 				vm.Config.Hostname = spec.Hostname
 			}

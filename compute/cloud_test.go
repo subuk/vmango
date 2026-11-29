@@ -154,7 +154,7 @@ func TestMissingRetrievableImageCanBePlacedAndSharesStorageBudget(t *testing.T) 
 	i.Host = host
 	i.Node.CpuArch = ArchAmd64
 	i.Pools = []*VolumePool{{Name: "pool", Free: NewSize(100, SizeUnitG)}}
-	spec := MachineCreateSpec{MachineCreateOptions: MachineCreateOptions{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}}
+	spec := MachineCreateSpec{MachineCreateOptions: MachineCreateOptions{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Interfaces: []InterfaceSpec{{Network: "lan"}}, StorageClass: "fast"}}
 	command, err := s.ResolveCreate(cloud, spec, images, []HostInventory{i})
 	if err != nil || command.Node != "a" || len(volumes.created) != 0 {
 		t.Fatalf("missing downloadable image rejected or provisioned early: %+v %v", command, err)

@@ -277,7 +277,7 @@ func TestVolumeSubmissionRecoveryPrecedesBackendResolution(t *testing.T) {
 		{"resize", "POST", "/api/v1/clouds/one/volumes/" + id + "/resize", `{"size_bytes":2147483648}`},
 		{"attach", "POST", "/api/v1/clouds/one/machines/vm/disks/attach", `{"volume_id":"` + id + `"}`},
 		{"detach", "DELETE", "/api/v1/clouds/one/machines/vm/disks/" + id, ""},
-		{"create-existing", "POST", "/api/v1/clouds/one/machines", `{"name":"vm","image":"image","instance_type":"small","zone":"z","network":"lan","storage_class":"standard","start":false,"existing_disks":[{"volume_id":"` + id + `"}]}`},
+		{"create-existing", "POST", "/api/v1/clouds/one/machines", `{"name":"vm","image":"image","instance_type":"small","zone":"z","interfaces":[{"network":"lan"}],"storage_class":"standard","start":false,"existing_disks":[{"volume_id":"` + id + `"}]}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := apiTestConfig(t)

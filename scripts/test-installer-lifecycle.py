@@ -232,7 +232,7 @@ class Lifecycle:
         spec = {"name": self.name, "hostname": self.name, "image": image,
                 "instance_type": choice(self.args.instance_type, "instance_types"),
                 "zone": choice(self.args.zone, "zones"),
-                "network": choice(self.args.network, "networks"),
+                "interfaces": [{"network": choice(self.args.network, "networks")}],
                 "storage_class": choice(self.args.storage_class, "storage_classes"), "start": False}
         marker = "VMANGO_INSTALL_OK_" + uuid.uuid4().hex
         serial_device = "/dev/ttyAMA0" if "aarch64" in image else "/dev/ttyS0"
@@ -244,7 +244,7 @@ class Lifecycle:
         # Split marker arguments avoid mistaking echoed user-data for successful execution.
         spec["user_data"] = "#cloud-config\nruncmd:\n  - " + json.dumps(["sh", "-c", command]) + "\n"
         self.summary.update({"cloud": self.cloud, "image": image, "zone": spec["zone"],
-                             "network": spec["network"], "backend_network": self.args.backend_network})
+                             "network": spec["interfaces"][0]["network"], "backend_network": self.args.backend_network})
         self.check("Authenticated against the server using the installer-generated configuration")
         self.task("POST", "/api/v1/clouds/" + quote(self.cloud, safe="") + "/machines", spec)
         if not self.vm_id:

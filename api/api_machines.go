@@ -36,7 +36,7 @@ type apiAttachInterfaceInput struct {
 	Cloud string `path:"cloud"`
 	SubmissionInput
 	VM   string `path:"vm"`
-	Body apiInterface
+	Body compute.InterfaceSpec
 }
 type apiDetachInterfaceInput struct {
 	Cloud string `path:"cloud"`
@@ -85,7 +85,7 @@ func (e *Environ) registerVMOperations(api huma.API) {
 		return e.submitTask(ctx, in.IdempotencyKey, "machine.detach-disk", compute.InfrastructureCommand{CloudID: in.Cloud, VM: in.VM, Node: volume.Host, Path: volume.Path})
 	})
 	registerAPI(api, "POST", path+"/interfaces", "attach-interface", "Queue network interface attachment", func(ctx context.Context, in *apiAttachInterfaceInput) (*apiAccepted, error) {
-		return e.submitTask(ctx, in.IdempotencyKey, "machine.attach-interface", compute.InfrastructureCommand{CloudID: in.Cloud, VM: in.VM, Interface: in.Body.domain()})
+		return e.submitTask(ctx, in.IdempotencyKey, "machine.attach-interface", compute.InfrastructureCommand{CloudID: in.Cloud, VM: in.VM, Interface: &compute.VirtualMachineAttachedInterface{NetworkName: in.Body.Network}})
 	})
 	registerAPI(api, "DELETE", path+"/interfaces/{mac}", "detach-interface", "Queue network interface detachment", func(ctx context.Context, in *apiDetachInterfaceInput) (*apiAccepted, error) {
 		return e.submitTask(ctx, in.IdempotencyKey, "machine.detach-interface", compute.InfrastructureCommand{CloudID: in.Cloud, VM: in.VM, MAC: in.MAC})

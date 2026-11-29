@@ -17,7 +17,7 @@ func TestImageDataDisksPlacementAndCapacity(t *testing.T) {
 	inventory.Host = host
 	inventory.Node.CpuArch = ArchAmd64
 	inventory.Pools = []*VolumePool{{Name: "pool", Free: NewSize(28, SizeUnitG)}}
-	spec := MachineCreateSpec{MachineCreateOptions: MachineCreateOptions{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}}
+	spec := MachineCreateSpec{MachineCreateOptions: MachineCreateOptions{Name: "new", Image: "image", InstanceType: "small", Zone: "z", Interfaces: []InterfaceSpec{{Network: "lan"}}, StorageClass: "fast"}}
 	if err := service.ValidateCreate(cloud, spec); err != nil {
 		t.Fatal(err)
 	}

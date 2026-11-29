@@ -709,7 +709,7 @@ func TestCloudCreateRetriesCleanedUpImageFailure(t *testing.T) {
 			t.Cleanup(func() { repo.Close() })
 			service := tasks.New(repo, &compute.CommandHandler{Clouds: clouds, Manager: manager, VMs: vms, Volumes: volumes, Nodes: clouds.Nodes}, zerolog.Nop())
 			runCloudService(t, service)
-			command := compute.InfrastructureCommand{CloudID: "c", CreateSpec: &compute.MachineCreateSpec{MachineCreateOptions: compute.MachineCreateOptions{Name: "new", Image: image.ID, InstanceType: "small", Zone: "z", Network: "lan", StorageClass: "fast"}}}
+			command := compute.InfrastructureCommand{CloudID: "c", CreateSpec: &compute.MachineCreateSpec{MachineCreateOptions: compute.MachineCreateOptions{Name: "new", Image: image.ID, InstanceType: "small", Zone: "z", Interfaces: []compute.InterfaceSpec{{Network: "lan"}}, StorageClass: "fast"}}}
 			first := submitCloud(t, service, "failed-image-create", "machine.create", command)
 			if result := waitImage(t, service, first.ID); result.State != tasks.Failed {
 				t.Fatal(result)

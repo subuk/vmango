@@ -54,7 +54,7 @@ func TestTaskAPIIdempotentAcceptanceCancellationAndRestartHistory(t *testing.T) 
 		h.ServeHTTP(w, r)
 		return w
 	}
-	body := `{"name":"v","image":"ubuntu","instance_type":"small","zone":"z","network":"lan","storage_class":"fast","start":false,"user_data":"private-bootstrap-secret"}`
+	body := `{"name":"v","image":"ubuntu","instance_type":"small","zone":"z","interfaces":[{"network":"lan"}],"storage_class":"fast","start":false,"user_data":"private-bootstrap-secret"}`
 	first := submit("recoverable-submission", body)
 	if first.Code != 202 || first.Header().Get("Location") == "" || strings.Contains(first.Body.String(), "private-bootstrap-secret") {
 		t.Fatalf("acceptance: %d %s", first.Code, first.Body)

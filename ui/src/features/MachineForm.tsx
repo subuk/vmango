@@ -49,13 +49,15 @@ function Choice({
     value,
     entries,
     set,
+    explicit = false,
 }: {
     label: string;
     value: string;
     entries: Entry[];
     set: (value: string) => void;
+    explicit?: boolean;
 }) {
-    if (entries.length === 1)
+    if (entries.length === 1 && !explicit)
         return (
             <Typography>
                 {label}: {entries[0].name}
@@ -109,7 +111,7 @@ function CreateMachineForm() {
     const [zone, setZone] = useState("");
     const [image, setImage] = useState("");
     const [instanceType, setType] = useState("");
-    const [network, setNetwork] = useState("");
+    const [interfaces, setInterfaces] = useState<string[]>([]);
     const [storageClass, setStorage] = useState("");
     const [keyIDs, setKeys] = useState<string[]>([]);
     const [cloudInit, setCloudInit] = useState<CloudInitSelection>({});
@@ -140,11 +142,28 @@ function CreateMachineForm() {
         cloud?.networks.filter((n) =>
             offers.some((o) => (o.networks || []).includes(n.id)),
         ) || [];
+    const networkChoices = (prefix: string[]) =>
+        networks.filter((n) =>
+            offers.some((offer) =>
+                [n.id, ...prefix].every(
+                    (id) => !id || offer.networks?.includes(id),
+                ),
+            ),
+        );
+    function reconcileInterfaces(selected: string[]) {
+        const result: string[] = [];
+        for (const id of selected) {
+            result.push(
+                networkChoices(result).some((n) => n.id === id) ? id : "",
+            );
+        }
+        return result;
+    }
     const storageClasses =
         cloud?.storage_classes.filter((s) =>
             offers.some(
                 (o) =>
-                    (o.networks || []).includes(network) &&
+                    interfaces.every((id) => !id || o.networks?.includes(id)) &&
                     (o.storage_classes || []).includes(s.id),
             ),
         ) || [];
@@ -214,8 +233,17 @@ function CreateMachineForm() {
         setType((v) => validOrFirst(v, typeChoices));
     }, [JSON.stringify(typeChoices.map((i) => i.id))]);
     useEffect(() => {
-        setNetwork((v) => validOrFirst(v, networks));
-    }, [JSON.stringify(networks)]);
+        setInterfaces((current) => {
+            if (!current.length)
+                return networks.length ? [networks[0].id] : current;
+            return reconcileInterfaces(current);
+        });
+    }, [JSON.stringify(offers), JSON.stringify(networks)]);
+    const validInterfaces =
+        interfaces.length > 0 &&
+        interfaces.every((id, index) =>
+            networkChoices(interfaces.slice(0, index)).some((n) => n.id === id),
+        );
     useEffect(() => {
         setStorage((v) => validOrFirst(v, storageClasses));
     }, [JSON.stringify(storageClasses)]);
@@ -241,6 +269,10 @@ function CreateMachineForm() {
                                 if (
                                     busy ||
                                     accepted ||
+                                    !validInterfaces ||
+                                    !storageClasses.some(
+                                        (s) => s.id === storageClass,
+                                    ) ||
                                     conflictingDisk ||
                                     (!initializationDisabled &&
                                         cloudInit.pending)
@@ -274,7 +306,11 @@ function CreateMachineForm() {
                                                   zone,
                                                   image,
                                                   instance_type: instanceType,
-                                                  network,
+                                                  interfaces: interfaces.map(
+                                                      (network) => ({
+                                                          network,
+                                                      }),
+                                                  ),
                                                   storage_class: storageClass,
                                                   start,
                                                   keys: keyIDs,
@@ -463,12 +499,61 @@ function CreateMachineForm() {
                                             type are available in this zone.
                                         </Alert>
                                     )}
-                                    <Choice
-                                        label="Network"
-                                        value={network}
-                                        entries={networks}
-                                        set={setNetwork}
-                                    />
+                                    {interfaces.map((network, index) => (
+                                        <Stack
+                                            key={index}
+                                            direction="row"
+                                            spacing={1}
+                                            sx={{ alignItems: "center" }}
+                                        >
+                                            <Choice
+                                                label={
+                                                    index === 0
+                                                        ? "Network"
+                                                        : `Network for interface ${index + 1}`
+                                                }
+                                                value={network}
+                                                entries={networkChoices(
+                                                    interfaces.slice(0, index),
+                                                )}
+                                                explicit={index > 0 || !network}
+                                                set={(value) => {
+                                                    const next = [
+                                                        ...interfaces,
+                                                    ];
+                                                    next[index] = value;
+                                                    setInterfaces(
+                                                        reconcileInterfaces(
+                                                            next,
+                                                        ),
+                                                    );
+                                                }}
+                                            />
+                                            {index > 0 && (
+                                                <Button
+                                                    aria-label={`Remove interface ${index + 1}`}
+                                                    onClick={() =>
+                                                        setInterfaces(
+                                                            interfaces.filter(
+                                                                (_, i) =>
+                                                                    i !== index,
+                                                            ),
+                                                        )
+                                                    }
+                                                >
+                                                    Remove
+                                                </Button>
+                                            )}
+                                        </Stack>
+                                    ))}
+                                    <Button
+                                        disabled={!validInterfaces}
+                                        onClick={() =>
+                                            setInterfaces([...interfaces, ""])
+                                        }
+                                    >
+                                        Add interface
+                                    </Button>
                                     <Choice
                                         label="Storage class"
                                         value={storageClass}
@@ -852,7 +937,7 @@ function CreateMachineForm() {
                                                 !!cloudInit.pending) ||
                                             !selectedType ||
                                             !storageClass ||
-                                            !network ||
+                                            !validInterfaces ||
                                             (uncertainty &&
                                                 !(
                                                     error instanceof APIError &&

@@ -11,6 +11,7 @@ import (
 	encodingxml "encoding/xml"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -732,7 +733,7 @@ cloud "offline" {
 		testStorageCloning(t, root, name, "", apiRequest, apiCommand, mustVir, run)
 		return
 	}
-	aliasBody := map[string]any{"name": name, "image": "boot", "instance_type": "too-small", "zone": "test", "network": "lan", "storage_class": "standard", "start": false}
+	aliasBody := map[string]any{"name": name, "image": "boot", "instance_type": "too-small", "zone": "test", "interfaces": []compute.InterfaceSpec{{Network: "lan"}}, "storage_class": "standard", "start": false}
 	apiRequest("POST", "/api/v1/clouds/acceptance/machines", aliasBody, 422)
 	if _, err := vir("vol-info", "--pool", name, name+"_root"); err == nil {
 		t.Fatal("invalid request created a disk")
@@ -920,7 +921,7 @@ cloud "offline" {
 		bootClass = "efficient"
 		initialBaseDigest = baseDigest("boot-base-before.qcow2")
 	}
-	createBody := map[string]any{"name": name, "image": "boot", "instance_type": "small", "zone": "test", "network": "lan", "storage_class": bootClass, "start": false, "user_data_template": compute.CloudInitTemplateRef{ID: userDataTemplate.ID, Revision: userDataTemplate.Revision}}
+	createBody := map[string]any{"name": name, "image": "boot", "instance_type": "small", "zone": "test", "interfaces": []compute.InterfaceSpec{{Network: "lan"}, {Network: "lan"}}, "storage_class": bootClass, "start": false, "user_data_template": compute.CloudInitTemplateRef{ID: userDataTemplate.ID, Revision: userDataTemplate.Revision}}
 	apiCommand("POST", "/api/v1/clouds/acceptance/machines", createBody)
 	domainUUID = lastCreatedVM
 	apiVMPath = "/api/v1/clouds/acceptance/machines/" + domainUUID
@@ -1530,8 +1531,41 @@ cloud "offline" {
 		apiRequest("DELETE", volumeBase+"/"+(compute.VolumeAddress{Host: "acceptance", Path: base}).ID(), nil, 404)
 	}
 	apiRequest("POST", apiVMPath+"/interfaces", map[string]any{"network": "lan", "model": "virtio"}, 422)
-	apiCommand("POST", apiVMPath+"/interfaces", map[string]any{"network": "lan", "mac": "52:54:00:ab:cd:01"})
-	apiCommand("DELETE", apiVMPath+"/interfaces/52:54:00:ab:cd:01", nil)
+	readMACs := func() map[string]bool {
+		t.Helper()
+		var detail struct {
+			Interfaces []struct{ Network, MAC string }
+		}
+		if err := json.Unmarshal(apiRequest("GET", apiVMPath, nil, 200), &detail); err != nil {
+			t.Fatal(err)
+		}
+		macs := make(map[string]bool)
+		for _, nic := range detail.Interfaces {
+			if nic.Network != "lan" || nic.MAC == "" || macs[nic.MAC] {
+				t.Fatalf("unexpected interface: %+v", nic)
+			}
+			macs[nic.MAC] = true
+		}
+		return macs
+	}
+	originalMACs := readMACs()
+	if len(originalMACs) != 2 {
+		t.Fatal("expected two original NICs", originalMACs)
+	}
+	apiCommand("POST", apiVMPath+"/interfaces", map[string]any{"network": "lan"})
+	attachedMACs := readMACs()
+	if len(attachedMACs) != 3 {
+		t.Fatal("missing attached NIC", attachedMACs)
+	}
+	for mac := range attachedMACs {
+		if !originalMACs[mac] {
+			apiCommand("DELETE", apiVMPath+"/interfaces/"+mac, nil)
+			break
+		}
+	}
+	if !maps.Equal(originalMACs, readMACs()) {
+		t.Fatal("detaching one NIC changed the original interfaces")
+	}
 	public, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)

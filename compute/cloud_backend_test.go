@@ -57,9 +57,9 @@ func TestRecoverLibvirtV5TasksThroughCloudRegistry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replayed, err := service.Submit(tasks.Identity{ID: "admin"}, "v5-queued-create", original)
-	if err != nil || replayed.ID != queued.Task.ID {
-		t.Fatalf("v5 idempotency key: %+v, %v", replayed, err)
+	_, err = service.Submit(tasks.Identity{ID: "admin"}, "v5-queued-create", original)
+	if !errors.Is(err, tasks.ErrKeyReuse) {
+		t.Fatalf("new request representation reused a v5 key: %v", err)
 	}
 	runCloudService(t, service)
 	if got := awaitCloudTask(t, service, queued.Task.ID); got.State != tasks.Succeeded {

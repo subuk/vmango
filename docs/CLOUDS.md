@@ -233,7 +233,7 @@ part of the catalog. Create a machine with an idempotency key:
   "image": "ubuntu-24.04-x86_64-bios",
   "instance_type": "small",
   "zone": "local",
-  "network": "lan",
+  "interfaces": [{"network": "lan"}],
   "storage_class": "standard",
   "start": true,
   "placement": { "preferred": { "rack": "local" } }
