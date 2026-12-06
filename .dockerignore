@@ -2,6 +2,7 @@
 **
 !Dockerfile
 !Makefile
+!.go-version
 !go.mod
 !go.sum
 !LICENSE

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:24.13.0-bookworm-slim AS frontend
+FROM node:26.14.0-bookworm-slim AS frontend
 RUN apt-get update \
     && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/*
@@ -10,7 +10,7 @@ COPY scripts/ui-assets.py scripts/ui-assets.py
 RUN test "$(node --version)" = "v$(cat ui/.nvmrc)" \
     && cd ui && npm ci && npm run build
 
-FROM golang:1.26-bookworm AS build
+FROM golang:1.27.4-bookworm AS build
 ENV GOTOOLCHAIN=local CGO_ENABLED=1
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libvirt-dev genisoimage python3 \
@@ -19,7 +19,8 @@ WORKDIR /source
 COPY . .
 COPY --from=frontend /source/ui/dist/ ui/dist/
 ARG VERSION=0.0.0-unknown
-RUN make UI_PREBUILT=1 VERSION="$VERSION" \
+RUN test "$(go env GOVERSION)" = "go$(cat .go-version)" \
+    && make UI_PREBUILT=1 VERSION="$VERSION" \
     && make UI_PREBUILT=1 test
 RUN mkdir /licenses \
     && cp LICENSE /licenses/ \

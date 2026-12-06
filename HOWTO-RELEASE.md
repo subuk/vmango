@@ -17,10 +17,12 @@ CI also calls `docker.yml` to build and test Linux amd64 and arm64 runtime image
 on native Ubuntu runners (`ubuntu-24.04` and `ubuntu-24.04-arm`).
 PRs and pushes to `master` never log in to Docker Hub or publish images.
 
-Go comes from `go.mod`; modules are vendored and `GOTOOLCHAIN=local` prevents
-implicit compiler downloads during builds. Build dependencies are installed by
-the workflow. Windows cross-compilation uses a Fedora container on the build
-runner; **users do not need Docker**.
+Binary builds use the Go version in `.go-version`. For older source refs without
+that file, the workflow uses the version in `go.mod`. Distribution packages
+use their system compiler, subject to the minimum version in `go.mod`.
+Modules are vendored and `GOTOOLCHAIN=local` prevents implicit compiler
+downloads during builds. Windows cross-compilation uses a Fedora container on
+the build runner. The resulting Windows archive runs without Docker.
 
 Every target extracts its archive and runs `scripts/release/smoke.py` against
 `vmango.quickstart.conf`, substituting a temporary port, test credentials and
@@ -104,10 +106,10 @@ credentials. Use the maintained `master` workflow and trusted source commits.
 
 The workflow verifies an existing published release and resolves its tag to an
 exact SHA. `docker.yml` builds that source using the Node version in `ui/.nvmrc`
-and Go 1.26 with vendored modules and `GOTOOLCHAIN=local`. Updating either toolchain
-requires updating the matching Dockerfile image. The frontend is built from
-source and its manifest verified before Go compilation. The build runs Go tests;
-the final Debian Bookworm image includes libvirt, SSH, CA certificates and ISO
+and the Go version in `.go-version` with vendored modules and `GOTOOLCHAIN=local`.
+Update the matching Dockerfile image when changing either version. The build
+verifies the frontend manifest before compiling and testing the Go binary.
+The final Debian Bookworm image includes libvirt, SSH, CA certificates and ISO
 tools, runs as UID/GID `10001:10001` and stores state in `/var/lib/vmango`.
 
 For each architecture, `scripts/release/docker-smoke.py` checks the image's OS
