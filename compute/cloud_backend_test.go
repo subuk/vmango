@@ -18,12 +18,20 @@ import (
 func TestRecoverLibvirtV5TasksThroughCloudRegistry(t *testing.T) {
 	_, libvirt, machines, _ := namespaceCommandFixture(t)
 	path := filepath.Join(t.TempDir(), "tasks")
-	if err := os.Mkdir(path, 0700); err != nil {
-		t.Fatal(err)
-	}
 	raw, err := os.ReadFile("testdata/libvirt-tasks-v5.json")
 	if err != nil {
 		t.Fatal(err)
+	}
+	// Create the directory and snapshot with the service account's ownership
+	// and permissions, then replace only the snapshot contents with v5 bytes.
+	seed, err := filesystem.NewTaskRepository(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = seed.Update(func(*tasks.Store) error { return nil })
+	closeErr := seed.Close()
+	if err != nil || closeErr != nil {
+		t.Fatal(errors.Join(err, closeErr))
 	}
 	if err := os.WriteFile(filepath.Join(path, "tasks.json"), raw, 0600); err != nil {
 		t.Fatal(err)
