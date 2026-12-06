@@ -300,9 +300,8 @@ export function AdoptMachine({ vm, onClose }: { vm: VM; onClose: () => void }) {
                 <Stack spacing={2}>
                     <Alert severity="info">
                         Choose a profile compatible with this machine. Adoption
-                        records the policy and preserves existing hardware.
-                        Incompatible settings must be resolved explicitly before
-                        adoption.
+                        takes ownership of all attached disks, including the config
+                        drive. You can delete them later when deleting the machine.
                     </Alert>
                     <QueryState query={profiles}>
                         {(items) => (
@@ -335,7 +334,7 @@ export function AdoptMachine({ vm, onClose }: { vm: VM; onClose: () => void }) {
                         }
                         onChange={(event) => setConfigDrive(event.target.value)}
                         fullWidth
-                        helperText="Select an existing disk or No config drive. Adoption does not create a disk or grant permission to overwrite or delete an external disk."
+                        helperText="Select the disk containing guest initialization data, or choose No config drive."
                     >
                         <MenuItem value="__choose__" disabled>
                             Choose explicitly

@@ -173,8 +173,7 @@ in the same cloud and namespace. A direct delete of an unowned volume returns
 header. The request has no body. Adoption requires a visible, unprotected,
 detached volume already assigned to the namespace, with no dependent copies.
 After the task succeeds, the volume reports `owned: true` and can be deleted
-with a separate `DELETE` request. Volume assignment and machine adoption
-preserve existing disk ownership.
+with a separate `DELETE` request. Volume assignment changes namespace membership and preserves existing ownership.
 
 `poweroff` is a **hard power-off**, not graceful shutdown. Configuration changes
 are persistent and may require stopping and starting a VM.
@@ -479,7 +478,11 @@ Every configured libvirt image references an explicit hardware profile. Administ
 exposes typed profiles at `/api/v1/administration/clouds/{cloud}/hardware-profiles`.
 VM responses include effective libvirt hardware and `adoption_required`. Adoption and
 re-adoption use `POST /api/v1/clouds/{cloud}/machines/{vm}/adopt` with
-`{"hardware_profile":"linux-uefi"}` and the normal idempotency key. Compatibility is
+`{"hardware_profile":"linux-uefi","config_drive":"vdb"}` and the normal idempotency key.
+The config-drive selection identifies the initialization device (use an empty string for none).
+Adoption takes ownership of every attached disk in the same task. A shared, protected or
+referenced volume blocks adoption. Successful adoption allows a later
+`DELETE ...?delete_volumes=true` to remove those disks. Compatibility is
 validated without converting hardware or inferring policy. Ordinary mutations are
 rejected until valid management identity and applied policy exist.
 

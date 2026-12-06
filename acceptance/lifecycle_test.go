@@ -877,9 +877,9 @@ cloud "offline" {
 		t.Fatal("adoption changed resource configuration")
 	}
 	apiCommand("DELETE", "/api/v1/clouds/acceptance/machines/"+domainUUID+"?delete_volumes=true", nil)
-	// Adoption does not acquire ownership of an existing root disk.
-	mustVir("vol-info", rootDiskPath)
-	mustVir("vol-delete", rootDiskPath)
+	if _, err := vir("vol-info", rootDiskPath); err == nil {
+		t.Fatal("adopted root disk survived explicit deletion")
+	}
 	if firmwareTest {
 		if noInitDomain.OS == nil || noInitDomain.OS.NVRam == nil {
 			t.Fatal("no-init UEFI lacks private NVRAM")
@@ -946,7 +946,7 @@ cloud "offline" {
 	if err := json.Unmarshal(otherRaw, &otherAccepted); err != nil {
 		t.Fatal(err)
 	}
-	testExternalVolumeAdoption(t, root, name, otherUUID, mustVir, apiRequest, apiCommand)
+	testExternalVolumeAdoption(t, root, name, otherUUID, primaryUUID, mustVir, apiRequest, apiCommand)
 	selectedNamespace = "platform"
 	apiRequest("GET", "/api/v1/tasks/"+otherAccepted.Task.ID, nil, 404)
 	apiRequest("GET", "/api/v1/administration/tasks/"+otherAccepted.Task.ID, nil, 200)
@@ -1522,6 +1522,8 @@ cloud "offline" {
 	}
 	// Assignment must not grant deletion ownership for the externally created disk.
 	apiRequest("DELETE", volumeBase+"/"+legacyVolumeID, nil, 409)
+	apiCommand("POST", volumeBase+"/"+legacyVolumeID+"/adopt", nil)
+	apiCommand("DELETE", volumeBase+"/"+legacyVolumeID, nil)
 	t.Log("namespace removal/re-addition and CLI dry-run/apply/resume retained IDs, templates, assignments and task history")
 	apiRequest("DELETE", volumeBase+"/"+disk.ID, nil, 409)
 	apiCommand("DELETE", apiVMPath+"/disks/"+disk.ID, nil)
@@ -1655,12 +1657,7 @@ cloud "offline" {
 			continue
 		}
 		file := d.Source.File.File
-		if adoptAttachments {
-			// Explicit adoption records purpose, not deletion ownership.
-			mustVir("vol-info", "--pool", name, file)
-			mustVir("vol-delete", "--pool", name, file)
-			continue
-		}
+
 		if _, err := vir("vol-info", "--pool", name, file); err == nil {
 			t.Fatalf("volume remains after HTTP delete: %s (%v)", file, err)
 		}

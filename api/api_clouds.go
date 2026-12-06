@@ -225,7 +225,7 @@ func (e *Environ) registerClouds(api huma.API) {
 		}
 		return e.submitTask(ctx, in.IdempotencyKey, "volume.create", compute.InfrastructureCommand{CloudID: in.Cloud, VolumeSpec: &in.Body})
 	})
-	registerAPI(api, "POST", "/clouds/{cloud}/machines/{vm}/adopt", "adopt-machine", "Explicitly adopt a machine with a compatible hardware profile without changing its hardware", func(ctx context.Context, in *apiAdoptInput) (*apiAccepted, error) {
+	registerAPI(api, "POST", "/clouds/{cloud}/machines/{vm}/adopt", "adopt-machine", "Adopt a machine and all its attached volumes with a compatible hardware profile", func(ctx context.Context, in *apiAdoptInput) (*apiAccepted, error) {
 		return e.submitTask(ctx, in.IdempotencyKey, "machine.adopt", compute.InfrastructureCommand{CloudID: in.Cloud, VM: in.VM, AdoptionPolicyRef: in.Body.HardwareProfile, AdoptionConfigDrive: in.Body.ConfigDrive, AdoptionNetworks: in.Body.Networks})
 	})
 	registerAPI(api, "POST", "/clouds/{cloud}/machines/{vm}/instance-type", "change-instance-type", "Change a stopped machine's instance type on its current host", func(ctx context.Context, in *apiChangeTypeInput) (*apiAccepted, error) {

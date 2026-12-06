@@ -26,8 +26,11 @@ const InfrastructureCommandVersion = 5
 // Other operations retain their existing payloads and idempotency keys.
 const machineCreateInterfacesVersion = 6
 
+// Only newly prepared machine adoptions may acquire their attached volumes.
+const machineAdoptionVolumesVersion = 7
+
 func supportedCommandVersion(version int) bool {
-	return version == InfrastructureCommandVersion || version == machineCreateInterfacesVersion
+	return version == InfrastructureCommandVersion || version == machineCreateInterfacesVersion || version == machineAdoptionVolumesVersion
 }
 
 type InfrastructureCommand struct {

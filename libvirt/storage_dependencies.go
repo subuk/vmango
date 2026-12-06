@@ -3,6 +3,7 @@ package libvirt
 import (
 	"fmt"
 	"path"
+	"slices"
 	"subuk/vmango/compute"
 
 	vir "libvirt.org/go/libvirt"
@@ -42,7 +43,7 @@ type dependencyScan struct {
 func newDependencyScan(lookup func(string) (*xml.StorageVolume, error), source func(*xml.DomainDiskSource) (string, error)) *dependencyScan {
 	return &dependencyScan{
 		state: compute.StorageDependencyState{
-			AttachedPaths:  map[string]bool{},
+			Attachments:    map[string][]string{},
 			WritableDisks:  map[string][]string{},
 			CanonicalPaths: map[string]string{},
 		},
@@ -125,7 +126,9 @@ func (s *dependencyScan) addDomain(d *xml.Domain) error {
 		if err = s.addVolume(v); err != nil {
 			return err
 		}
-		s.state.AttachedPaths[v.Target.Path] = true
+		if !slices.Contains(s.state.Attachments[v.Target.Path], d.UUID) {
+			s.state.Attachments[v.Target.Path] = append(s.state.Attachments[v.Target.Path], d.UUID)
+		}
 		if disk.ReadOnly == nil && disk.Device != "cdrom" {
 			s.state.WritableDisks[d.UUID] = append(s.state.WritableDisks[d.UUID], v.Target.Path)
 		}

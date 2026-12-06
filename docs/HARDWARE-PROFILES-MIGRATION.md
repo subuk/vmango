@@ -142,7 +142,7 @@ against existing hardware and records the accepted policy without converting
 disks, moving device addresses, changing graphics listeners or repairing hardware.
 It does not infer policy from XML, the first disk or the current image catalog.
 Mixed ordinary-disk buses that conflict with the selected profile require explicit
-resolution outside adoption. Existing disk ownership is not claimed automatically.
+resolution outside adoption. A new machine adoption claims every attached disk.
 
 The applied policy is stored with the VM independently of task-history retention.
 Later edits or removal of a catalog profile do not change existing VM policy.
@@ -553,8 +553,7 @@ policy, requires explicit adoption/re-adoption before managed mutations.
 In the adoption dialog, select a compatible hardware profile and explicitly select
 an attached config drive or **No config drive**. Disk source, device and storage
 format are shown. Vmango verifies the selected disk contains supported NoCloud or
-OpenStack data. Adoption records its purpose without modifying it or acquiring
-permission to overwrite/delete it. The selected profile must agree with the
+OpenStack data. Adoption records its purpose and takes ownership of it along with the other attached disks. The selected profile must agree with the
 existing drive's presence and format; adoption never creates or attaches a drive.
 
 NICs automatically match configured host bindings when exactly one matches. An
@@ -569,7 +568,9 @@ persisted logical network and binding records independently of later catalog edi
 
 Attachment metadata records stable device IDs, actual source/model, purpose and
 ownership in the existing VM metadata. Deleting a VM with `delete_volumes=true`
-only deletes disks explicitly owned by Vmango; externally adopted disks remain.
+deletes the disks taken into ownership during machine adoption. Previously completed
+adoptions keep their recorded ownership. Adoption tasks queued before this change
+finish with their original disk-preservation behavior.
 Host `config_drive_suffix` controls names of newly generated files only.
 
 ### Accepted work at the upgrade boundary

@@ -9510,7 +9510,7 @@
             "description": "Service Unavailable"
           }
         },
-        "summary": "Explicitly adopt a machine with a compatible hardware profile without changing its hardware",
+        "summary": "Adopt a machine and all its attached volumes with a compatible hardware profile",
         "tags": [
           "clouds"
         ]

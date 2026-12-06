@@ -216,6 +216,13 @@ func (m ownershipMemory) Get(key string) (VolumeOwnership, error) {
 }
 func (m ownershipMemory) Put(key string, o VolumeOwnership) error { m[key] = o; return nil }
 
+func (m ownershipMemory) PutAll(records map[string]VolumeOwnership) error {
+	for key, record := range records {
+		m[key] = record
+	}
+	return nil
+}
+
 type recyclableVolume struct {
 	VolumeRepository
 	volume  Volume

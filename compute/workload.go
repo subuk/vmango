@@ -208,7 +208,7 @@ func (s *WorkloadService) PreviewAssignment(c WorkloadContext, ids []string, dis
 	}
 	for _, v := range p.Volumes {
 		if v.AttachedTo != "" && !included[v.NodeId+"\x00"+v.AttachedTo] {
-			return p, fmt.Errorf("%w: include the attached machine in the assignment graph", ErrConflict)
+			return p, &DependencyConflictError{Message: "A volume is attached to a machine outside this assignment. Include its machine or detach the volume first."}
 		}
 		if v.Metadata.Hidden && v.AttachedTo == "" {
 			return p, ErrNotFound

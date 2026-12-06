@@ -288,9 +288,9 @@ func TestTypeChangeStaysOnHostAndPreservesDisks(t *testing.T) {
 		})
 	}
 }
-func TestAdoptionDoesNotClaimDisksOrChangeMachine(t *testing.T) {
+func TestLegacyDisklessAdoptionPreservesRunningMachine(t *testing.T) {
 	s, backend, volumes, _ := cloudFixture(t, 4)
-	backend.machines["a/external"] = compute.VirtualMachine{Id: "external", Name: "external", NodeId: "a", VCpus: 1, Memory: compute.NewSize(1, compute.SizeUnitG), State: compute.StateRunning, Autostart: true, GuestAgent: true, Graphic: compute.VirtualMachineGraphic{Type: compute.GraphicTypeVnc, Listen: "::1"}, VideoModel: compute.VideoModelCirrus, Volumes: []*compute.VirtualMachineAttachedVolume{{Path: "/external-disk"}}}
+	backend.machines["a/external"] = compute.VirtualMachine{Id: "external", Name: "external", NodeId: "a", VCpus: 1, Memory: compute.NewSize(1, compute.SizeUnitG), State: compute.StateRunning, Autostart: true, GuestAgent: true, Graphic: compute.VirtualMachineGraphic{Type: compute.GraphicTypeVnc, Listen: "::1"}, VideoModel: compute.VideoModelCirrus}
 	if _, err := s.Submit(tasks.Identity{ID: "admin"}, "delete-before-adoption", compute.NewCommand("machine.delete", compute.InfrastructureCommand{Node: "a", VM: "external"})); err == nil {
 		t.Fatal("unmanaged deletion accepted")
 	}
@@ -301,11 +301,11 @@ func TestAdoptionDoesNotClaimDisksOrChangeMachine(t *testing.T) {
 	}
 	vm, _ := backend.Get("external", "a")
 	if !vm.Autostart || !vm.GuestAgent || vm.Graphic.Type != compute.GraphicTypeVnc || vm.Graphic.Listen != "::1" || vm.VideoModel != compute.VideoModelCirrus || vm.Metadata == nil || vm.VCpus != 1 || vm.State != compute.StateRunning {
-		t.Fatal("adoption changed configuration or claimed disks")
+		t.Fatal("adoption changed machine configuration")
 	}
 	deletion := submitCloud(t, s, "delete-after-adoption", "machine.delete", compute.InfrastructureCommand{Node: "a", VM: "external", DeleteVolumes: true})
 	if result := awaitCloudTask(t, s, deletion.ID); result.State != tasks.Succeeded || volumes.deleted != 0 {
-		t.Fatalf("unowned disk deleted: %+v count=%d", result, volumes.deleted)
+		t.Fatalf("unexpected diskless deletion result: %+v count=%d", result, volumes.deleted)
 	}
 }
 

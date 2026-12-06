@@ -15,6 +15,46 @@ import (
 	"github.com/rs/zerolog"
 )
 
+func TestQueuedVersionFiveAdoptionKeepsExternalDisk(t *testing.T) {
+	h, backend, volumes, cloud := cloudFixtureHandler(t, 4, nil)
+	disk := &compute.VirtualMachineAttachedVolume{Path: "/pool/external", DeviceID: "vda"}
+	backend.machines["a/vm"] = compute.VirtualMachine{Id: "vm", Name: "vm", NodeId: "a", VCpus: 1, Memory: compute.NewSize(1, compute.SizeUnitG), Volumes: []*compute.VirtualMachineAttachedVolume{disk}}
+	payload, err := json.Marshal(compute.InfrastructureCommand{
+		Version: 5, CloudID: "c", Node: "a", VM: "vm", Catalog: &cloud,
+		Adoption: &compute.MachineMetadata{Cloud: "c", Zone: "z", Attachments: &compute.AttachmentMetadata{
+			Version: compute.AttachmentVersion, Disks: []compute.DiskAttachment{{ID: "vda", Source: disk.Path, Managed: false}},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo, err := filesystem.NewTaskRepository(filepath.Join(t.TempDir(), "tasks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { repo.Close() })
+	if err := repo.Update(func(store *tasks.Store) error {
+		store.Records["adoption"] = tasks.Record{
+			Task:    tasks.Task{ID: "adoption", Kind: "machine.adopt", State: tasks.Queued, CreatedAt: time.Now().UTC(), BlocksResources: true},
+			Payload: payload, Locks: []tasks.ResourceRef{compute.VMRef("a", "vm"), compute.VolumeRef("a", disk.Path)},
+			KeyHash: "adoption", Fingerprint: "adoption",
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	service := tasks.New(repo, h, zerolog.Nop())
+	runCloudService(t, service)
+	if result := awaitCloudTask(t, service, "adoption"); result.State != tasks.Succeeded {
+		t.Fatalf("queued adoption failed: %+v", result.Error)
+	}
+	deletion := submitCloud(t, service, "delete-after-upgrade", "machine.delete", compute.InfrastructureCommand{Node: "a", VM: "vm", DeleteVolumes: true})
+	result := awaitCloudTask(t, service, deletion.ID)
+	if result.State != tasks.Succeeded || volumes.deleted != 0 || len(result.RetainedVolumes) != 1 || result.RetainedVolumes[0].Reason != "unmanaged_attachment" {
+		t.Fatalf("unexpected cleanup after legacy adoption: %+v", result)
+	}
+}
+
 func TestPreUpgradeTasksFailWithoutExecutionAndPreserveFences(t *testing.T) {
 	repo, err := filesystem.NewTaskRepository(filepath.Join(t.TempDir(), "tasks"))
 	if err != nil {

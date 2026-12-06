@@ -48,8 +48,8 @@ func TestAttachmentMetadataPreservesIdentityOwnershipAndBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.Disks[0].Managed || m.Disks[0].Purpose != compute.PurposeConfigDrive {
-		t.Fatal("designation claimed external disk")
+	if !m.Disks[0].Managed || m.Disks[0].Purpose != compute.PurposeConfigDrive {
+		t.Fatal("adoption did not manage the external config drive")
 	}
 	before := *c.Devices
 	if err := writeSchedulerMetadata(c, &compute.MachineMetadata{Cloud: "cloud", Zone: "zone", CPURequest: 1, MemoryRequestBytes: 1 << 30, Attachments: m}); err != nil {
@@ -73,7 +73,7 @@ func TestAttachmentMetadataPreservesIdentityOwnershipAndBindings(t *testing.T) {
 	if err := compute.ValidateAttachments(restarted, restarted.Metadata.Attachments); err != nil {
 		t.Fatal(err)
 	}
-	if restarted.Interfaces[0].LogicalNetwork != "internet" || restarted.Interfaces[0].Binding.Kind() != compute.NetworkUser || restarted.Volumes[0].Managed || restarted.Volumes[0].Purpose != compute.PurposeConfigDrive {
+	if restarted.Interfaces[0].LogicalNetwork != "internet" || restarted.Interfaces[0].Binding.Kind() != compute.NetworkUser || !restarted.Volumes[0].Managed || restarted.Volumes[0].Purpose != compute.PurposeConfigDrive {
 		t.Fatal("persisted records lost")
 	}
 	decoded.Devices.Interfaces[0].Model.Type = "e1000"

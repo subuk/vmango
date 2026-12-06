@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"subuk/vmango/tasks"
 )
@@ -216,8 +218,20 @@ func (h *CommandHandler) prepareCloud(command tasks.Command, c InfrastructureCom
 			return command, c, ErrInvalid
 		}
 		if command.Kind == "machine.adopt" {
+			plan, err := h.machineVolumePlan(vm, c)
+			if err != nil {
+				return command, c, err
+			}
+			if c.AcceptedVolumes != nil && !maps.Equal(c.AcceptedVolumes, plan.identities) {
+				return command, c, fmt.Errorf("%w: machine disks changed during adoption preparation", ErrConflict)
+			}
+			c.Version, c.AcceptedVolumes = machineAdoptionVolumesVersion, plan.identities
+			if _, ok := h.VMs.VirtualMachineRepository.(MachineAttachmentRepository); !ok && len(vm.Volumes) != 0 {
+				return command, c, ErrUnavailable
+			}
 			if backend, ok := h.VMs.VirtualMachineRepository.(BackendMachineRepository); ok {
-				if vm.Metadata != nil && backend.ValidateAppliedPolicy(vm) == nil {
+				hasExternal := slices.ContainsFunc(vm.Volumes, func(d *VirtualMachineAttachedVolume) bool { return !d.Managed })
+				if vm.Metadata != nil && backend.ValidateAppliedPolicy(vm) == nil && !hasExternal && len(plan.claims) == 0 {
 					return command, c, fmt.Errorf("%w: machine already has an applied policy", ErrConflict)
 				}
 				if c.AdoptionPolicyRef == "" {
@@ -619,7 +633,16 @@ func (h *CommandHandler) executeCloud(ctx context.Context, command tasks.Command
 				return err
 			}
 		}
-		return p.Stage("adopt-machine", &ref, true, func() error {
+		if c.Version == machineAdoptionVolumesVersion {
+			plan, err := h.machineVolumePlan(vm, c)
+			if err != nil {
+				return err
+			}
+			if !maps.Equal(plan.identities, c.AcceptedVolumes) {
+				return fmt.Errorf("%w: accepted machine disks changed", ErrConflict)
+			}
+		}
+		if err := p.Stage("adopt-machine", &ref, true, func() error {
 			if h.Workloads != nil {
 				if c.Assignment == nil {
 					return ErrInvalid
@@ -636,7 +659,13 @@ func (h *CommandHandler) executeCloud(ctx context.Context, command tasks.Command
 				return err
 			}
 			return p.Effect(ref, "adopted")
-		})
+		}); err != nil {
+			return err
+		}
+		if c.Version != machineAdoptionVolumesVersion {
+			return nil
+		}
+		return h.claimAdoptedVolumes(c, p)
 	}
 	if c.SelectedType == nil || vm.Metadata == nil || vm.State != StateStopped {
 		return fmt.Errorf("%w: type change requires a stopped managed machine", ErrConflict)

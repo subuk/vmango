@@ -82,7 +82,7 @@ func TestReadOnlyConfigDriveCountsAsAttached(t *testing.T) {
 	if err := scan.addDomain(domain); err != nil {
 		t.Fatal(err)
 	}
-	if !scan.state.AttachedPaths[iso.Target.Path] || len(scan.state.WritableDisks[domain.UUID]) != 0 {
+	if len(scan.state.Attachments[iso.Target.Path]) != 1 || scan.state.Attachments[iso.Target.Path][0] != domain.UUID || len(scan.state.WritableDisks[domain.UUID]) != 0 {
 		t.Fatalf("incorrect attachment state: %+v", scan.state)
 	}
 }

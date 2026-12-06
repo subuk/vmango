@@ -301,9 +301,8 @@ The namespace checks cover:
 - Equal machine and volume display labels in different namespaces, with distinct
   backend identities; cross-namespace reads, mutations, disk attachment, template
   lookup and task lookup fail before effects.
-- Explicit volume adoption and cleanup of an adopted VM's external root disk
-  and config-drive ISO. The deletion task lists both retained volume IDs and
-  their reasons. Each volume requires separate adoption before API deletion.
+- Machine adoption takes ownership of the external root disk and config-drive
+  ISO in one task. Explicit VM and volume deletion removes both from libvirt.
 - Equal SSH fingerprints with independent catalog entries, and preservation of
   guest hostname behavior despite generated backend names.
 - Restart persistence, removal and re-addition of namespace configuration, and
@@ -687,8 +686,8 @@ selects the existing literal libvirt network instead.
 Set `ACCEPTANCE_ADOPT_ATTACHMENTS=1` to remove only the disposable guest's scheduler
 metadata, reject a nonexistent/invalid config-drive selection, explicitly adopt
 its existing config drive and auto-match its NIC. The check compares domain XML
-before/after adoption and verifies that deletion preserves externally adopted
-root/config disks, which the harness then removes explicitly. This flag works on
+before/after adoption and verifies that explicit volume deletion removes the adopted
+root and config-drive disks. This flag works on
 ARM and x86. `ACCEPTANCE_ADOPT_POWER=1` additionally checks graceful guest shutdown;
 it remains a separate x86 guest/ACPI check.
 

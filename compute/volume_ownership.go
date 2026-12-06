@@ -12,6 +12,7 @@ type VolumeOwnership struct{ Cloud, StorageClass, Node, Path, Pool, Identity str
 type VolumeOwnershipRepository interface {
 	Get(key string) (VolumeOwnership, error)
 	Put(key string, value VolumeOwnership) error
+	PutAll(map[string]VolumeOwnership) error
 }
 
 func ownershipKey(node, path string) string { return node + "\x00" + path }

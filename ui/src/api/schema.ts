@@ -626,7 +626,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Explicitly adopt a machine with a compatible hardware profile without changing its hardware */
+        /** Adopt a machine and all its attached volumes with a compatible hardware profile */
         post: operations["adopt-machine"];
         delete?: never;
         options?: never;

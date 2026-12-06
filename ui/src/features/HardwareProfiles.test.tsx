@@ -129,7 +129,7 @@ it("requires explicit disk and profile choices, automatically matching configure
         await screen.findByText(/matched from host configuration/),
     ).toBeTruthy();
     expect(button.disabled).toBe(false);
-    expect(screen.getByText(/preserves existing hardware/)).toBeTruthy();
+    expect(screen.getByText(/takes ownership of all attached disks/)).toBeTruthy();
     await userEvent.click(button);
     await waitFor(() =>
         expect(mocks.request).toHaveBeenCalledWith(

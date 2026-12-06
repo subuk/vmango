@@ -215,9 +215,9 @@ Custom network creation remains outside this workflow.
 
 Unmanaged VMs remain observable and counted. Ordinary mutations require adoption
 with an explicitly selected compatible hardware profile. Older managed VMs without
-applied policy require re-adoption. Adoption records policy without converting
-hardware, changing listeners or claiming pre-existing disks. Deleting an adopted
-VM preserves unowned disks.
+applied policy require re-adoption. Adoption records the policy and takes ownership of every attached disk, including
+the config drive. Shared and protected volumes block adoption. Deleting an
+adopted VM also deletes its disks when the operator requests volume deletion.
 
 Instance-type changes require a stopped managed VM on its current host. They
 preserve disk sizes, hardware policy, hugepages, CPU pinning and autostart;

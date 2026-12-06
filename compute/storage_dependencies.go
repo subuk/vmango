@@ -15,7 +15,7 @@ type VolumeDependency struct {
 // returns an error; callers must never interpret its partial result as unused.
 type StorageDependencyState struct {
 	Dependencies   []VolumeDependency
-	AttachedPaths  map[string]bool
+	Attachments    map[string][]string
 	WritableDisks  map[string][]string
 	CanonicalPaths map[string]string
 }

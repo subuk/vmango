@@ -17,7 +17,7 @@ import (
 
 // Replace the disposable stopped VM's disks with external volumes in the run's
 // private pool. The config-drive copy contains real initialization data.
-func testExternalVolumeAdoption(t *testing.T, root, pool, vm string, vir func(...string) string, request func(string, string, any, int) []byte, command func(string, string, any) []byte) {
+func testExternalVolumeAdoption(t *testing.T, root, pool, vm, otherVM string, vir func(...string) string, request func(string, string, any, int) []byte, command func(string, string, any) []byte) {
 	t.Helper()
 	const volumes = "/api/v1/clouds/acceptance/volumes/"
 	machine := "/api/v1/clouds/acceptance/machines/" + vm
@@ -31,6 +31,7 @@ func testExternalVolumeAdoption(t *testing.T, root, pool, vm string, vir func(..
 	}
 	expected := map[string]string{}
 	configTarget := ""
+	var isoPath string
 	for i := range domain.Devices.Disks {
 		d := &domain.Devices.Disks[i]
 		name := "external-root.qcow2"
@@ -46,9 +47,11 @@ func testExternalVolumeAdoption(t *testing.T, root, pool, vm string, vir func(..
 		}
 		path := strings.TrimSpace(vir("vol-path", "--pool", pool, name))
 		d.Source.File.File = path
+		if d.Target.Dev == configTarget {
+			isoPath = path
+		}
 		id := (compute.VolumeAddress{Host: "acceptance", Path: path}).ID()
 		expected[id] = path
-		command("POST", volumes+id+"/assign", nil)
 	}
 	if configTarget == "" {
 		t.Fatal("missing external config drive")
@@ -62,9 +65,24 @@ func testExternalVolumeAdoption(t *testing.T, root, pool, vm string, vir func(..
 		t.Fatal(err)
 	}
 	vir("define", definition)
-	command("POST", machine+"/adopt", map[string]string{"hardware_profile": "boot", "config_drive": configTarget})
+	adoption := map[string]string{"hardware_profile": "boot", "config_drive": configTarget}
+	// The second disposable VM belongs to another namespace. Read-only sharing
+	// still blocks adoption of the entire disk set.
+	vir("attach-disk", otherVM, isoPath, "vdz", "--targetbus", "virtio", "--mode", "readonly", "--config")
+	request("POST", machine+"/adopt", adoption, 409)
 	for id := range expected {
-		request("POST", volumes+id+"/adopt", nil, 409)
+		var detail struct{ Owned bool }
+		if err := json.Unmarshal(request("GET", "/api/v1/administration/clouds/acceptance/volumes/"+id, nil, 200), &detail); err != nil || detail.Owned {
+			t.Fatalf("rejected adoption claimed a disk: %s (%v)", id, err)
+		}
+	}
+	vir("detach-disk", otherVM, "vdz", "--config")
+	command("POST", machine+"/adopt", adoption)
+	for id := range expected {
+		var detail struct{ Owned bool }
+		if err := json.Unmarshal(request("GET", volumes+id, nil, 200), &detail); err != nil || !detail.Owned {
+			t.Fatalf("machine adoption did not own volume %s: %v", id, err)
+		}
 	}
 	var accepted struct {
 		StatusURL string `json:"status_url"`
@@ -76,29 +94,15 @@ func testExternalVolumeAdoption(t *testing.T, root, pool, vm string, vir func(..
 	if err := json.Unmarshal(request("GET", accepted.StatusURL, nil, 200), &task); err != nil {
 		t.Fatal(err)
 	}
-	for _, retained := range task.RetainedVolumes {
-		path, ok := expected[retained.VolumeID]
-		if !ok || retained.Reason != "unmanaged_attachment" {
-			t.Fatalf("unexpected retained volume: %+v", retained)
-		}
-		volume := volumes + retained.VolumeID
-		if body := request("DELETE", volume, nil, 409); !strings.Contains(string(body), "does not own") {
-			t.Fatalf("missing ownership explanation: %s", body)
-		}
-		command("POST", volume+"/adopt", nil)
-		var detail struct{ Owned bool }
-		if err := json.Unmarshal(request("GET", volume, nil, 200), &detail); err != nil || !detail.Owned {
-			t.Fatal("adopted volume does not report ownership", err)
-		}
-		command("DELETE", volume, nil)
-		request("GET", volume, nil, 404)
-		if slices.Contains(strings.Fields(vir("vol-list", "--pool", pool)), path) {
-			t.Fatalf("deleted volume still present in libvirt: %s", path)
-		}
-		delete(expected, retained.VolumeID)
+	if len(task.RetainedVolumes) != 0 {
+		t.Fatalf("adopted volumes retained: %+v", task.RetainedVolumes)
 	}
-	if len(expected) != 0 {
-		t.Fatalf("task omitted retained volumes: %v", expected)
+	listing := strings.Fields(vir("vol-list", "--pool", pool))
+	for id, path := range expected {
+		request("GET", volumes+id, nil, 404)
+		if slices.Contains(listing, path) {
+			t.Fatalf("adopted volume still present in libvirt: %s", path)
+		}
 	}
-	t.Log("adopted VM retained both external volumes and explicit volume adoption enabled API cleanup")
+	t.Log("one machine adoption claimed the external root and config drive, and explicit VM deletion removed both")
 }

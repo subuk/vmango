@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"subuk/vmango/compute"
@@ -85,13 +86,17 @@ func (r *VolumeOwnershipRepository) Get(key string) (compute.VolumeOwnership, er
 	return a, nil
 }
 func (r *VolumeOwnershipRepository) Put(key string, a compute.VolumeOwnership) error {
+	return r.PutAll(map[string]compute.VolumeOwnership{key: a})
+}
+
+func (r *VolumeOwnershipRepository) PutAll(records map[string]compute.VolumeOwnership) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	all, err := r.read()
 	if err != nil {
 		return err
 	}
-	all[key] = a
+	maps.Copy(all, records)
 	data, err := json.Marshal(all)
 	if err != nil {
 		return err

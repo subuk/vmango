@@ -186,7 +186,7 @@ creation, host provisioning and pool creation are outside this feature.
 Volume ownership is stored durably in a private directory next to task storage
 (`tasks.directory` plus `-volumes`). Preserve it and the task/image metadata across
 restarts. Volume creation and explicit volume adoption record ownership.
-Machine adoption preserves each disk’s existing ownership. An operator can
+Machine adoption takes ownership of all attached disks, including the selected config drive. An operator can also
 adopt an eligible detached external volume by ID through the [volume API](API.md).
 Deletion requires confirmed ownership and checks protection and attachments. Ownership is revoked durably before deletion so a later disk at
 the same path cannot inherit a stale record. An interrupted or failed deletion

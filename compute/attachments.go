@@ -121,7 +121,7 @@ func ApplyAttachmentMetadata(vm *VirtualMachine, m *AttachmentMetadata) error {
 }
 
 // AdoptionAttachments matches current infrastructure only during explicit adoption.
-// Existing valid ownership records survive re-adoption; newly designated disks are external.
+// Machine adoption manages the complete validated set of attached disks.
 func AdoptionAttachments(vm *VirtualMachine, host CloudHost, configDrive *string, choices map[string]string) (*AttachmentMetadata, error) {
 	if configDrive == nil {
 		return nil, invalid("config_drive", "Select an attached config drive or explicitly choose No config drive.")
@@ -130,6 +130,7 @@ func AdoptionAttachments(vm *VirtualMachine, host CloudHost, configDrive *string
 	configFound := *configDrive == ""
 	for _, d := range vm.Volumes {
 		r := DiskRecord(d)
+		r.Managed = true
 		r.Purpose = "disk"
 		if d.DeviceID == *configDrive {
 			r.Purpose = PurposeConfigDrive

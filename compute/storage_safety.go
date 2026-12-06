@@ -48,7 +48,7 @@ func (s *VolumeService) validateDetachedStorage(node, path string) error {
 	if err != nil {
 		return err
 	}
-	if state.AttachedPaths[path] || state.AttachedPaths[state.CanonicalPaths[path]] {
+	if len(state.Attachments[path]) > 0 || len(state.Attachments[state.CanonicalPaths[path]]) > 0 {
 		return fmt.Errorf("%w: volume is attached", ErrConflict)
 	}
 	return state.ValidateUnreferenced([]string{path})

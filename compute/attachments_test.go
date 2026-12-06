@@ -18,7 +18,7 @@ func TestAdoptionMatchesConfiguredNetworksAndRequiresDiskChoice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.ConfigDrive != "" || m.Disks[0].Purpose != "disk" || m.Disks[0].Managed || m.Networks[0].LogicalNetwork != "lan" {
+	if m.ConfigDrive != "" || m.Disks[0].Purpose != "disk" || !m.Disks[0].Managed || m.Networks[0].LogicalNetwork != "lan" {
 		t.Fatal(m)
 	}
 	host.Networks["other"] = host.Networks["lan"]
@@ -38,20 +38,20 @@ func TestAdoptionMatchesConfiguredNetworksAndRequiresDiskChoice(t *testing.T) {
 	}
 }
 
-func TestAdoptionRecordsConfigDriveWithoutClaimingDisk(t *testing.T) {
+func TestAdoptionManagesSelectedConfigDrive(t *testing.T) {
 	vm := &VirtualMachine{Volumes: []*VirtualMachineAttachedVolume{{DeviceID: "sda", Path: "/external.iso", Format: "raw", DeviceType: DeviceTypeCdrom, DeviceBus: DeviceBusScsi}}}
 	selected := "sda"
 	m, err := AdoptionAttachments(vm, CloudHost{}, &selected, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.ConfigDrive != "sda" || m.Disks[0].Managed {
-		t.Fatal("claimed disk")
+	if m.ConfigDrive != "sda" || !m.Disks[0].Managed {
+		t.Fatal("config drive was not managed")
 	}
 	if err := ApplyAttachmentMetadata(vm, m); err != nil {
 		t.Fatal(err)
 	}
-	if vm.Volumes[0].Purpose != PurposeConfigDrive || vm.Volumes[0].Managed {
+	if vm.Volumes[0].Purpose != PurposeConfigDrive || !vm.Volumes[0].Managed {
 		t.Fatal("incorrect designation")
 	}
 	selected = "missing"

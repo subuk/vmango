@@ -119,7 +119,7 @@ func (h *CommandHandler) Prepare(command tasks.Command) (tasks.Command, error) {
 	if c.Machine != nil {
 		c.Machine.NamespaceID, c.Machine.Label = c.NamespaceID, c.Label
 	}
-	if err = h.validateWorkloadCommand(command.Kind, &c, false); err != nil {
+	if err = h.validateWorkloadCommand(command.Kind, &c, c.Version == machineAdoptionVolumesVersion); err != nil {
 		return prepared, err
 	}
 	// Only logical name reservations acquire namespace scope; physical locks keep

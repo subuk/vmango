@@ -52,7 +52,7 @@ func TestVolumeAdoptionRevalidatesAcceptedTarget(t *testing.T) {
 
 func TestAdoptionRejectsReferencedAndLiveAttachedVolumes(t *testing.T) {
 	repo := safetyFixture()
-	repo.state.AttachedPaths = map[string]bool{"/live-iso": true}
+	repo.state.Attachments = map[string][]string{"/live-iso": {"vm"}}
 	s := NewVolumeService(repo)
 	s.Ownership = ownershipMemory{}
 	for _, path := range []string{"/base", "/alias", "/live-iso"} {
@@ -111,5 +111,56 @@ func TestUnavailableOwnershipPreventsAdoptionAndCleanup(t *testing.T) {
 	}
 	if err := h.Volumes.Delete("/pool/a", "node"); !errors.Is(err, ErrUnavailable) {
 		t.Fatal("ownership read failure reported as missing ownership", err)
+	}
+}
+
+func TestMachineAdoptionValidatesAllVolumesBeforeClaimingAny(t *testing.T) {
+	w, _, raw, assignments := scopedFixture(t)
+	h := CommandHandler{Volumes: w.Libvirt.Volumes, Workloads: w}
+	for _, path := range []string{"/pool/a", "/pool/b"} {
+		assignments.records[path] = VolumeAssignment{NamespaceID: "a"}
+	}
+	store := ownershipMemory{}
+	h.Volumes.Ownership = store
+	vm := &VirtualMachine{Id: "vm", NodeId: "node", Volumes: []*VirtualMachineAttachedVolume{{Path: "/pool/a"}, {Path: "/pool/b"}}}
+	scan := &safetyVolumes{state: StorageDependencyState{Attachments: map[string][]string{"/pool/a": {"vm"}, "/pool/b": {"vm"}}}}
+	h.Volumes.Dependencies = scan
+	c := InfrastructureCommand{CloudID: "cloud", NamespaceID: "a"}
+	plan, err := h.machineVolumePlan(vm, c)
+	if err != nil || len(plan.claims) != 2 || len(store) != 0 {
+		t.Fatal("preparing machine adoption", plan, err)
+	}
+	if err := h.Volumes.recordOwnership(raw.volumes["/pool/a"], "cloud", "standard"); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = h.machineVolumePlan(vm, c)
+	if err != nil || len(plan.claims) != 1 || plan.claims[ownershipKey("node", "/pool/b")].Identity != "b" {
+		t.Fatal("existing ownership changed", plan, err)
+	}
+	for _, test := range []struct {
+		name    string
+		change  func()
+		restore func()
+		want    error
+	}{
+		{"shared read-only media", func() { scan.state.Attachments["/pool/b"] = []string{"vm", "other"} }, func() { scan.state.Attachments["/pool/b"] = []string{"vm"} }, ErrConflict},
+		{"live-only disk", func() { scan.state.Attachments["/live"] = []string{"vm"} }, func() { delete(scan.state.Attachments, "/live") }, ErrConflict},
+		{"unconfirmed disk", func() { delete(scan.state.Attachments, "/pool/b") }, func() { scan.state.Attachments["/pool/b"] = []string{"vm"} }, ErrConflict},
+		{"dependent copy", func() { scan.state.Dependencies = []VolumeDependency{{BasePath: "/pool/b", DependentPath: "/other"}} }, func() { scan.state.Dependencies = nil }, ErrConflict},
+		{"protected", func() { raw.volumes["/pool/b"].Metadata.Protected = true }, func() { raw.volumes["/pool/b"].Metadata.Protected = false }, ErrConflict},
+		{"hidden", func() { raw.volumes["/pool/b"].Metadata.Hidden = true }, func() { raw.volumes["/pool/b"].Metadata.Hidden = false }, ErrVolumeNotFound},
+		{"other namespace", func() { assignments.records["/pool/b"] = VolumeAssignment{NamespaceID: "b"} }, func() { assignments.records["/pool/b"] = VolumeAssignment{NamespaceID: "a"} }, ErrNotFound},
+		{"incomplete inventory", func() { scan.scanErr = ErrUnavailable }, func() { scan.scanErr = nil }, ErrUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			test.change()
+			defer test.restore()
+			if _, err := h.machineVolumePlan(vm, c); !errors.Is(err, test.want) {
+				t.Fatalf("got %v, want %v", err, test.want)
+			}
+			if len(store) != 1 || store[ownershipKey("node", "/pool/a")].StorageClass != "standard" {
+				t.Fatal("failed validation modified ownership")
+			}
+		})
 	}
 }
