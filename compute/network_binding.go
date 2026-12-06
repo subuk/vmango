@@ -2,7 +2,7 @@ package compute
 
 import (
 	"fmt"
-	"path/filepath"
+	"path"
 	"strings"
 )
 
@@ -51,7 +51,7 @@ func (b NetworkBinding) Validate() error {
 	case NetworkUser:
 		valid = b.Network == "" && b.Bridge == "" && b.Socket == ""
 	case NetworkSocketVMNet:
-		valid = filepath.IsAbs(b.Socket) && !strings.ContainsAny(b.Socket, "\x00\r\n") && b.Network == "" && b.Bridge == ""
+		valid = path.IsAbs(b.Socket) && !strings.ContainsAny(b.Socket, "\x00\r\n") && b.Network == "" && b.Bridge == ""
 	}
 	if !valid {
 		return fmt.Errorf("%w: binding type %q requires only its matching field (libvirt-network: network; bridge: bridge; qemu-user: none; socket-vmnet: absolute socket path)", ErrInvalid, b.Kind())
