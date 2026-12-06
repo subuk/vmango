@@ -39,6 +39,21 @@ func (s *VolumeService) ValidateUnreferenced(node string, paths []string) error 
 	return state.ValidateUnreferenced(paths)
 }
 
+// The host-wide scan includes read-only media and both live and persistent attachments.
+func (s *VolumeService) validateDetachedStorage(node, path string) error {
+	if s.Dependencies == nil {
+		return nil
+	}
+	state, err := s.Dependencies.InspectDependencies(node)
+	if err != nil {
+		return err
+	}
+	if state.AttachedPaths[path] || state.AttachedPaths[state.CanonicalPaths[path]] {
+		return fmt.Errorf("%w: volume is attached", ErrConflict)
+	}
+	return state.ValidateUnreferenced([]string{path})
+}
+
 func (s *VirtualMachineService) ValidateStart(id, node string) error {
 	if s.Dependencies == nil {
 		return nil

@@ -62,6 +62,11 @@ type Effect struct {
 	At       time.Time   `json:"at"`
 }
 
+type RetainedVolume struct {
+	VolumeID string `json:"volume_id"`
+	Reason   string `json:"reason" enum:"unmanaged_attachment,volume_not_owned"`
+}
+
 type Stage struct {
 	Name       string            `json:"name"`
 	Resource   *ResourceRef      `json:"resource,omitempty"`
@@ -95,23 +100,24 @@ type Release struct {
 }
 
 type Task struct {
-	NamespaceID      string        `json:"namespace_id,omitempty"`
-	CloudID          string        `json:"cloud_id,omitempty"`
-	ID               string        `json:"id"`
-	Kind             string        `json:"kind"`
-	State            State         `json:"state"`
-	Initiator        Identity      `json:"initiator"`
-	CreatedAt        time.Time     `json:"created_at"`
-	StartedAt        *time.Time    `json:"started_at,omitempty"`
-	FinishedAt       *time.Time    `json:"finished_at,omitempty"`
-	Resources        []ResourceRef `json:"resources"`
-	Stages           []Stage       `json:"stages"`
-	Transitions      []Transition  `json:"transitions"`
-	Effects          []Effect      `json:"effects"`
-	Error            *Diagnostic   `json:"error,omitempty"`
-	OutcomeUncertain bool          `json:"outcome_uncertain"`
-	BlocksResources  bool          `json:"blocks_resources"`
-	LockRelease      *Release      `json:"lock_release,omitempty"`
+	NamespaceID      string           `json:"namespace_id,omitempty"`
+	CloudID          string           `json:"cloud_id,omitempty"`
+	ID               string           `json:"id"`
+	Kind             string           `json:"kind"`
+	State            State            `json:"state"`
+	Initiator        Identity         `json:"initiator"`
+	CreatedAt        time.Time        `json:"created_at"`
+	StartedAt        *time.Time       `json:"started_at,omitempty"`
+	FinishedAt       *time.Time       `json:"finished_at,omitempty"`
+	Resources        []ResourceRef    `json:"resources"`
+	Stages           []Stage          `json:"stages"`
+	Transitions      []Transition     `json:"transitions"`
+	Effects          []Effect         `json:"effects"`
+	Error            *Diagnostic      `json:"error,omitempty"`
+	RetainedVolumes  []RetainedVolume `json:"retained_volumes,omitempty"`
+	OutcomeUncertain bool             `json:"outcome_uncertain"`
+	BlocksResources  bool             `json:"blocks_resources"`
+	LockRelease      *Release         `json:"lock_release,omitempty"`
 }
 
 // Record is private storage data. Only Task may cross the public API boundary.

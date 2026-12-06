@@ -159,6 +159,23 @@ completion, restart, authorization and retention](TASKS.md).
 `DELETE` is explicit destructive intent; deleting a VM keeps its disks unless
 `?delete_volumes=true` is supplied. Protected or attached volumes cannot be
 deleted, protected volumes cannot be resized, and resizing cannot shrink a disk.
+
+With `delete_volumes=true`, inspect the deletion task's optional `retained_volumes`
+array. Each entry contains a public `volume_id` and a reason. An
+`unmanaged_attachment` means the VM attachment preserves the disk. A
+`volume_not_owned` means the attachment allows deletion but Vmango has no
+matching ownership record for the volume.
+
+To retire a retained external disk or config-drive ISO, use its volume ID
+in the same cloud and namespace. A direct delete of an unowned volume returns
+409 with an ownership explanation. Explicitly adopt it with
+`POST /api/v1/clouds/{cloud}/volumes/{volume}/adopt` and an `Idempotency-Key`
+header. The request has no body. Adoption requires a visible, unprotected,
+detached volume already assigned to the namespace, with no dependent copies.
+After the task succeeds, the volume reports `owned: true` and can be deleted
+with a separate `DELETE` request. Volume assignment and machine adoption
+preserve existing disk ownership.
+
 `poweroff` is a **hard power-off**, not graceful shutdown. Configuration changes
 are persistent and may require stopping and starting a VM.
 

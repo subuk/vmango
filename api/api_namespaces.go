@@ -236,7 +236,7 @@ func (e *Environ) registerAssignments(api huma.API) {
 		}
 		return e.assignmentPreview(ctx, in.Cloud, nil, []compute.LocalDiskRef{{Host: v.Host, Path: v.Path}})
 	})
-	registerAPI(api, "POST", "/clouds/{cloud}/volumes/{volume}/assign", "assign-volume", "Assign an unassigned detached volume to selected namespace", func(ctx context.Context, in *apiVolumeDeleteInput) (*apiAccepted, error) {
+	registerAPI(api, "POST", "/clouds/{cloud}/volumes/{volume}/assign", "assign-volume", "Assign an unassigned detached volume to selected namespace", func(ctx context.Context, in *apiVolumeCommandInput) (*apiAccepted, error) {
 		v, err := e.clouds.VolumeAddress(in.Cloud, in.Volume)
 		if err != nil {
 			return nil, apiError(err)

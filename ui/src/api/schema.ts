@@ -866,6 +866,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/clouds/{cloud}/volumes/{volume}/adopt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take ownership of an eligible detached external volume */
+        post: operations["adopt-volume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/clouds/{cloud}/volumes/{volume}/assign": {
         parameters: {
             query?: never;
@@ -2222,6 +2239,11 @@ export interface components {
             read_only?: boolean;
             scope: string;
         };
+        RetainedVolume: {
+            /** @enum {string} */
+            reason: "unmanaged_attachment" | "volume_not_owned";
+            volume_id: string;
+        };
         SMBIOS: {
             baseboard?: components["schemas"]["Baseboard"];
             bios?: components["schemas"]["BIOS"];
@@ -2299,6 +2321,7 @@ export interface components {
             namespace_id?: string;
             outcome_uncertain: boolean;
             resources: components["schemas"]["ResourceRef"][] | null;
+            retained_volumes?: components["schemas"]["RetainedVolume"][] | null;
             stages: components["schemas"]["Stage"][] | null;
             /** Format: date-time */
             started_at?: string;
@@ -7463,6 +7486,107 @@ export interface operations {
         };
     };
     "delete-volume": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Reuse the same key and equivalent command to recover a lost response. Keys are scoped to the authenticated principal and retained with task history. */
+                "Idempotency-Key": string;
+                /** @description Explicit configured namespace; exactly one value is required. */
+                "X-Vmango-Namespace": string;
+            };
+            path: {
+                cloud: string;
+                volume: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiTaskReference"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ApiProblem"];
+                };
+            };
+        };
+    };
+    "adopt-volume": {
         parameters: {
             query?: never;
             header: {

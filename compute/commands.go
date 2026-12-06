@@ -402,6 +402,10 @@ func (h *CommandHandler) prepare(command tasks.Command) (tasks.Command, error) {
 			if err := destination(p.NewPool, p.NewName); err != nil {
 				return command, err
 			}
+		case "volume.adopt":
+			if _, err := h.Volumes.adoptableVolume(c.Node, c.Path, c.AcceptedVolumes[VolumePolicyKey(c.Node, c.Path)]); err != nil {
+				return command, err
+			}
 		case "volume.resize", "volume.delete":
 			v, err := h.Volumes.Get(c.Path, c.Node)
 			if err != nil {
@@ -546,26 +550,9 @@ func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, pro
 	}
 	switch command.Kind {
 	case "machine.delete":
-		if c.DeleteVolumes {
-			paths := []string{}
-			for _, disk := range c.Disks {
-				if !disk.Managed {
-					continue
-				}
-				if h.Clouds != nil {
-					volume, err := h.Volumes.Get(disk.Path, c.Node)
-					if err != nil {
-						return err
-					}
-					if !h.Volumes.Owned(volume) {
-						continue
-					}
-				}
-				paths = append(paths, disk.Path)
-			}
-			if err := h.Volumes.ValidateUnreferenced(c.Node, paths); err != nil {
-				return err
-			}
+		deletePaths, retained, err := h.planVolumeCleanup(c)
+		if err != nil {
+			return err
 		}
 		machineBeforeDelete, err := h.VMs.Get(c.VM, c.Node)
 		if err != nil {
@@ -597,32 +584,23 @@ func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, pro
 		}); err != nil {
 			return err
 		}
-		if c.DeleteVolumes {
-			for _, disk := range c.Disks {
-				if !disk.Managed {
-					continue
-				}
-				if h.Clouds != nil {
-					volume, err := h.Volumes.Get(disk.Path, c.Node)
-					if err != nil {
-						return err
-					}
-					if !h.Volumes.Owned(volume) {
-						continue
-					}
-				}
-				diskRef := VolumeRef(c.Node, disk.Path)
-				if err := progress.Stage("delete-attached-volume", &diskRef, true, func() error {
-					if err := h.Volumes.Delete(disk.Path, c.Node); err != nil {
-						return err
-					}
-					return effect(diskRef, "deleted")
-				}); err != nil {
+		if len(retained) > 0 {
+			if err := progress.RetainVolumes(retained); err != nil {
+				return err
+			}
+		}
+		for _, path := range deletePaths {
+			diskRef := VolumeRef(c.Node, path)
+			if err := progress.Stage("delete-attached-volume", &diskRef, true, func() error {
+				if err := h.Volumes.Delete(path, c.Node); err != nil {
 					return err
 				}
-				if err := h.verifyDeleted(progress, diskRef, c.Node, disk.Path); err != nil {
-					return err
-				}
+				return effect(diskRef, "deleted")
+			}); err != nil {
+				return err
+			}
+			if err := h.verifyDeleted(progress, diskRef, c.Node, path); err != nil {
+				return err
 			}
 		}
 		return nil
@@ -748,8 +726,31 @@ func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, pro
 			return err
 		}
 		return h.verifyVolume(progress, c.Node, c.Path, c.Size.Bytes())
+	case "volume.adopt":
+		v, err := h.Volumes.adoptableVolume(c.Node, c.Path, c.AcceptedVolumes[VolumePolicyKey(c.Node, c.Path)])
+		if err != nil {
+			return err
+		}
+		if err := stage("adopt-volume", func() error {
+			if err := h.Volumes.recordOwnership(v, c.CloudID, ""); err != nil {
+				return err
+			}
+			return effect(ref, "adopted")
+		}); err != nil {
+			return err
+		}
+		return stage("verify-volume-ownership", func() error {
+			actual, err := h.Volumes.Get(c.Path, c.Node)
+			if err != nil {
+				return err
+			}
+			if actual.Identity != v.Identity {
+				return fmt.Errorf("%w: adopted volume identity changed", ErrConflict)
+			}
+			return h.Volumes.requireOwned(actual)
+		})
 	case "volume.delete":
-		if err := progress.Stage("validate-storage-dependencies", &ref, false, func() error { return h.Volumes.ValidateUnreferenced(c.Node, []string{c.Path}) }); err != nil {
+		if err := progress.Stage("validate-storage-dependencies", &ref, false, func() error { return h.Volumes.validateDetachedStorage(c.Node, c.Path) }); err != nil {
 			return err
 		}
 		if err := stage("delete-volume", func() error {
@@ -763,6 +764,50 @@ func (h *CommandHandler) execute(ctx context.Context, command tasks.Command, pro
 		return h.verifyDeleted(progress, ref, c.Node, c.Path)
 	}
 	return ErrInvalid
+}
+
+func (h *CommandHandler) planVolumeCleanup(c InfrastructureCommand) ([]string, []tasks.RetainedVolume, error) {
+	if !c.DeleteVolumes {
+		return nil, nil, nil
+	}
+	// Preserve disk order and retain a volume if any of its attachments is external.
+	var paths []string
+	managed := map[string]bool{}
+	for _, disk := range c.Disks {
+		if _, seen := managed[disk.Path]; !seen {
+			paths = append(paths, disk.Path)
+			managed[disk.Path] = disk.Managed
+		} else if !disk.Managed {
+			managed[disk.Path] = false
+		}
+	}
+	var deletable []string
+	var retained []tasks.RetainedVolume
+	for _, path := range paths {
+		reason := ""
+		if !managed[path] {
+			reason = "unmanaged_attachment"
+		} else if h.Clouds != nil {
+			v, err := h.Volumes.Get(path, c.Node)
+			if err != nil {
+				return nil, nil, err
+			}
+			_, owned, err := h.Volumes.ownershipFor(v)
+			if err != nil {
+				return nil, nil, err
+			}
+			if !owned {
+				reason = "volume_not_owned"
+			}
+		}
+		if reason == "" {
+			deletable = append(deletable, path)
+		} else {
+			id := (VolumeAddress{Host: c.Node, Path: path}).ID()
+			retained = append(retained, tasks.RetainedVolume{VolumeID: id, Reason: reason})
+		}
+	}
+	return deletable, retained, h.Volumes.ValidateUnreferenced(c.Node, deletable)
 }
 
 func (h *CommandHandler) verifyVolume(e *tasks.Execution, node, path string, size uint64) error {

@@ -933,7 +933,9 @@ cloud "offline" {
 	apiRequest("GET", templatePath, nil, 404)
 	// A second namespace may use the same label on the same host. Its backend
 	// identity and disks must remain independent of the first machine.
-	otherRaw := apiCommand("POST", "/api/v1/clouds/acceptance/machines", aliasBody)
+	otherBody := maps.Clone(aliasBody)
+	otherBody["image"] = "boot"
+	otherRaw := apiCommand("POST", "/api/v1/clouds/acceptance/machines", otherBody)
 	otherUUID := lastCreatedVM
 	if otherUUID == primaryUUID || strings.TrimSpace(mustVir("domname", otherUUID)) == primaryBackendName {
 		t.Fatal("equal labels reused a physical machine identity")
@@ -944,7 +946,7 @@ cloud "offline" {
 	if err := json.Unmarshal(otherRaw, &otherAccepted); err != nil {
 		t.Fatal(err)
 	}
-	apiCommand("DELETE", "/api/v1/clouds/acceptance/machines/"+otherUUID+"?delete_volumes=true", nil)
+	testExternalVolumeAdoption(t, root, name, otherUUID, mustVir, apiRequest, apiCommand)
 	selectedNamespace = "platform"
 	apiRequest("GET", "/api/v1/tasks/"+otherAccepted.Task.ID, nil, 404)
 	apiRequest("GET", "/api/v1/administration/tasks/"+otherAccepted.Task.ID, nil, 200)

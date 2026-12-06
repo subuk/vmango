@@ -180,8 +180,10 @@ func (s *VolumeService) Resize(path, node string, size Size) error {
 	if v.Metadata.Hidden {
 		return ErrVolumeNotFound
 	}
-	if s.Ownership != nil && !s.Owned(v) {
-		return fmt.Errorf("%w: volume ownership is not confirmed", ErrConflict)
+	if s.Ownership != nil {
+		if err := s.requireOwned(v); err != nil {
+			return err
+		}
 	}
 	if v.Metadata.Protected {
 		return fmt.Errorf("%w: volume is protected", ErrConflict)
@@ -204,13 +206,15 @@ func (s *VolumeService) Delete(path, node string) error {
 	if v.Metadata.Hidden {
 		return ErrVolumeNotFound
 	}
-	if s.Ownership != nil && !s.Owned(v) {
-		return fmt.Errorf("%w: volume ownership is not confirmed", ErrConflict)
+	if s.Ownership != nil {
+		if err := s.requireOwned(v); err != nil {
+			return err
+		}
 	}
 	if v.Metadata.Protected || v.AttachedTo != "" {
 		return fmt.Errorf("%w: volume is protected or attached", ErrConflict)
 	}
-	if err := s.ValidateUnreferenced(node, []string{path}); err != nil {
+	if err := s.validateDetachedStorage(node, path); err != nil {
 		return err
 	}
 	// Revoke before deletion so a later disk recreated at the same backend

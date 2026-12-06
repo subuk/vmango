@@ -74,6 +74,19 @@ func TestDependenciesIncludeUnattachedAndStoppedDisks(t *testing.T) {
 	}
 }
 
+func TestReadOnlyConfigDriveCountsAsAttached(t *testing.T) {
+	iso := dependencyVolume("/seed.iso", "raw", "", "")
+	scan := dependencyFixture(iso)
+	domain := dependencyDomain("live", iso.Target.Path, true)
+	domain.Devices.Disks[0].Device = "cdrom"
+	if err := scan.addDomain(domain); err != nil {
+		t.Fatal(err)
+	}
+	if !scan.state.AttachedPaths[iso.Target.Path] || len(scan.state.WritableDisks[domain.UUID]) != 0 {
+		t.Fatalf("incorrect attachment state: %+v", scan.state)
+	}
+}
+
 func TestDependenciesRejectDeepMissingAndInconsistentMetadata(t *testing.T) {
 	base := dependencyVolume("/base", "raw", "", "")
 	child := dependencyVolume("/child", "qcow2", "/base", "raw")

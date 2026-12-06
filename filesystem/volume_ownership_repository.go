@@ -11,7 +11,7 @@ import (
 	"sync"
 )
 
-// VolumeOwnershipRepository records exact backend resources created by Vmango.
+// VolumeOwnershipRepository records exact backend resources created or explicitly adopted by Vmango.
 // It uses a separate private directory and the same durable replacement helpers
 // as task history. A process lock excludes competing Vmango writers.
 type VolumeOwnershipRepository struct {

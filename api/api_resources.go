@@ -11,7 +11,7 @@ type apiVolumeInput struct {
 	Cloud  string `path:"cloud"`
 	Volume string `path:"volume"`
 }
-type apiVolumeDeleteInput struct {
+type apiVolumeCommandInput struct {
 	Cloud string `path:"cloud"`
 	SubmissionInput
 	Volume string `path:"volume"`
@@ -65,7 +65,14 @@ func (e *Environ) registerVolumeOperations(api huma.API) {
 		}
 		return e.submitTask(ctx, in.IdempotencyKey, "volume.resize", compute.InfrastructureCommand{CloudID: in.Cloud, Node: v.Host, Path: v.Path, Size: compute.NewSize(in.Body.SizeBytes, compute.SizeUnitB)})
 	})
-	registerAPI(api, "DELETE", path, "delete-volume", "Queue deletion of an unattached volume", func(ctx context.Context, in *apiVolumeDeleteInput) (*apiAccepted, error) {
+	registerAPI(api, "POST", path+"/adopt", "adopt-volume", "Take ownership of an eligible detached external volume", func(ctx context.Context, in *apiVolumeCommandInput) (*apiAccepted, error) {
+		v, err := e.clouds.VolumeAddress(in.Cloud, in.Volume)
+		if err != nil {
+			return nil, apiError(err)
+		}
+		return e.submitTask(ctx, in.IdempotencyKey, "volume.adopt", compute.InfrastructureCommand{CloudID: in.Cloud, Node: v.Host, Path: v.Path})
+	})
+	registerAPI(api, "DELETE", path, "delete-volume", "Queue deletion of an unattached volume", func(ctx context.Context, in *apiVolumeCommandInput) (*apiAccepted, error) {
 		v, err := e.clouds.VolumeAddress(in.Cloud, in.Volume)
 		if err != nil {
 			return nil, apiError(err)

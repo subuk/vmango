@@ -396,8 +396,8 @@ func (h *CommandHandler) checkCloudMutation(kind string, c *InfrastructureComman
 		if v.Metadata.Hidden {
 			return ErrVolumeNotFound
 		}
-		if !h.Volumes.Owned(v) {
-			return fmt.Errorf("%w: volume ownership is not confirmed", ErrConflict)
+		if err := h.Volumes.requireOwned(v); err != nil {
+			return err
 		}
 		if kind == "volume.resize" {
 			pools, err := h.Clouds.Pools.List(VolumePoolListOptions{NodeIds: []string{c.Node}})

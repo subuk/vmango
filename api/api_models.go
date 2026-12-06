@@ -246,8 +246,8 @@ func (e *Environ) volumeDTO(v *compute.Volume) apiVolume {
 		d.Owned = true
 		return d
 	}
-	d.Owned = e.volumes.Owned(v)
 	if o, ok := e.volumes.OwnershipFor(v); ok {
+		d.Owned = true
 		d.Cloud = o.Cloud
 		d.StorageClass = o.StorageClass
 	}

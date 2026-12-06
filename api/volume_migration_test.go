@@ -273,6 +273,7 @@ func TestVolumeSubmissionRecoveryPrecedesBackendResolution(t *testing.T) {
 	other := (compute.VolumeAddress{Host: "b", Path: "/same"}).ID()
 	for _, test := range []struct{ name, method, path, body string }{
 		{"delete", "DELETE", "/api/v1/clouds/one/volumes/" + id, ""},
+		{"adopt", "POST", "/api/v1/clouds/one/volumes/" + id + "/adopt", ""},
 		{"clone", "POST", "/api/v1/clouds/one/volumes/" + id + "/clone", `{"name":"copy","storage_class":"standard","size_bytes":1073741824}`},
 		{"resize", "POST", "/api/v1/clouds/one/volumes/" + id + "/resize", `{"size_bytes":2147483648}`},
 		{"attach", "POST", "/api/v1/clouds/one/machines/vm/disks/attach", `{"volume_id":"` + id + `"}`},
@@ -333,7 +334,7 @@ func TestNewVolumeMutationRejectsMissingOrUnavailableBeforeAcceptance(t *testing
 		if missing {
 			want = 404
 		}
-		for _, operation := range []struct{ method, path, body string }{{"DELETE", "/api/v1/clouds/one/volumes/" + id, ""}, {"POST", "/api/v1/clouds/one/volumes/" + id + "/clone", `{"name":"copy","storage_class":"standard","size_bytes":1073741824}`}, {"POST", "/api/v1/clouds/one/volumes/" + id + "/resize", `{"size_bytes":2147483648}`}} {
+		for _, operation := range []struct{ method, path, body string }{{"DELETE", "/api/v1/clouds/one/volumes/" + id, ""}, {"POST", "/api/v1/clouds/one/volumes/" + id + "/adopt", ""}, {"POST", "/api/v1/clouds/one/volumes/" + id + "/clone", `{"name":"copy","storage_class":"standard","size_bytes":1073741824}`}, {"POST", "/api/v1/clouds/one/volumes/" + id + "/resize", `{"size_bytes":2147483648}`}} {
 			w := apiRequest(h, operation.method, operation.path, operation.body, true)
 			if w.Code != want || w.Header().Get("Location") != "" {
 				t.Fatal("invalid mutation was accepted or changed status", operation.path, w.Code, w.Body)

@@ -155,6 +155,13 @@ func (e *Execution) Stage(name string, resource *ResourceRef, mutates bool, run 
 	return err
 }
 
+func (e *Execution) RetainVolumes(volumes []RetainedVolume) error {
+	return e.save(func(rec *Record) error {
+		rec.Task.RetainedVolumes = append(rec.Task.RetainedVolumes, volumes...)
+		return nil
+	})
+}
+
 // Effect records only a confirmed change, independently of the enclosing stage.
 func (e *Execution) Effect(resource ResourceRef, action string) error {
 	return e.save(func(rec *Record) error {

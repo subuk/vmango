@@ -1,13 +1,13 @@
 package compute
 
 import (
+	"errors"
 	"fmt"
 	"subuk/vmango/tasks"
 	"time"
 )
 
-// VolumeOwnership records exact resources created by Vmango, separately from
-// VM adoption and catalog bindings. The store never infers ownership by name.
+// VolumeOwnership identifies one volume created or explicitly adopted by Vmango.
 type VolumeOwnership struct{ Cloud, StorageClass, Node, Path, Pool, Identity string }
 type VolumeOwnershipRepository interface {
 	Get(key string) (VolumeOwnership, error)
@@ -24,19 +24,66 @@ func (s *VolumeService) recordOwnership(v *Volume, cloud, class string) error {
 	}
 	return s.Ownership.Put(ownershipKey(v.NodeId, v.Path), VolumeOwnership{Cloud: cloud, StorageClass: class, Node: v.NodeId, Path: v.Path, Pool: v.Pool, Identity: v.Identity})
 }
-func (s *VolumeService) Owned(v *Volume) bool {
+func (s *VolumeService) ownershipFor(v *Volume) (VolumeOwnership, bool, error) {
 	if s.Ownership == nil {
-		return false
+		return VolumeOwnership{}, false, ErrUnavailable
 	}
 	o, err := s.Ownership.Get(ownershipKey(v.NodeId, v.Path))
-	return err == nil && o.Path == v.Path && o.Node == v.NodeId && o.Pool == v.Pool && o.Identity != "" && o.Identity == v.Identity
+	if errors.Is(err, ErrNotFound) {
+		return VolumeOwnership{}, false, nil
+	}
+	if err != nil {
+		return VolumeOwnership{}, false, fmt.Errorf("%w: cannot read volume ownership: %w", ErrUnavailable, err)
+	}
+	return o, o.Path == v.Path && o.Node == v.NodeId && o.Pool == v.Pool && o.Identity != "" && o.Identity == v.Identity, nil
 }
+
 func (s *VolumeService) OwnershipFor(v *Volume) (VolumeOwnership, bool) {
-	if s.Ownership == nil {
-		return VolumeOwnership{}, false
+	o, owned, _ := s.ownershipFor(v)
+	return o, owned
+}
+
+func (s *VolumeService) Owned(v *Volume) bool {
+	_, owned := s.OwnershipFor(v)
+	return owned
+}
+
+func (s *VolumeService) requireOwned(v *Volume) error {
+	_, owned, err := s.ownershipFor(v)
+	if err != nil {
+		return err
 	}
-	o, err := s.Ownership.Get(ownershipKey(v.NodeId, v.Path))
-	return o, err == nil && s.Owned(v)
+	if !owned {
+		return &AdoptionRequiredError{Message: "Vmango does not own this volume. To take ownership of an eligible detached volume, POST to its /adopt endpoint."}
+	}
+	return nil
+}
+
+func (s *VolumeService) adoptableVolume(node, path, identity string) (*Volume, error) {
+	v, err := s.Get(path, node)
+	if err != nil {
+		return nil, err
+	}
+	if v.Metadata.Hidden || v.OwnerVM != "" {
+		return nil, ErrVolumeNotFound
+	}
+	if identity == "" || v.Identity != identity || path != v.Path || node != v.NodeId {
+		return nil, fmt.Errorf("%w: cannot confirm the accepted volume identity", ErrConflict)
+	}
+	if v.Metadata.Protected || v.AttachedTo != "" {
+		return nil, fmt.Errorf("%w: volume is protected or attached", ErrConflict)
+	}
+	_, owned, err := s.ownershipFor(v)
+	if err != nil {
+		return nil, err
+	}
+	if owned {
+		return nil, fmt.Errorf("%w: volume is already owned", ErrConflict)
+	}
+	if err := s.validateDetachedStorage(node, path); err != nil {
+		return nil, err
+	}
+	return v, nil
 }
 
 func ownershipFailure(v *Volume, err error) error {

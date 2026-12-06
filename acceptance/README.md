@@ -301,6 +301,9 @@ The namespace checks cover:
 - Equal machine and volume display labels in different namespaces, with distinct
   backend identities; cross-namespace reads, mutations, disk attachment, template
   lookup and task lookup fail before effects.
+- Explicit volume adoption and cleanup of an adopted VM's external root disk
+  and config-drive ISO. The deletion task lists both retained volume IDs and
+  their reasons. Each volume requires separate adoption before API deletion.
 - Equal SSH fingerprints with independent catalog entries, and preservation of
   guest hostname behavior despite generated backend names.
 - Restart persistence, removal and re-addition of namespace configuration, and

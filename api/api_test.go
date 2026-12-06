@@ -158,7 +158,7 @@ func TestAPISpecificationContract(t *testing.T) {
 			}
 		}
 	}
-	for _, id := range []string{"create-cloud-machine", "list-clouds", "get-cloud", "list-cloud-machines", "change-instance-type", "adopt-machine", "create-machine-disk", "get-vm", "delete-vm", "vm-action", "attach-disk", "detach-disk", "attach-interface", "detach-interface", "clone-volume", "resize-volume", "delete-volume", "get-volume", "list-keys", "get-key", "add-key", "delete-key", "list-administration-hosts", "get-administration-host", "list-administration-host-networks", "list-administration-host-pools", "list-administration-images", "get-administration-host-capabilities", "get-administration-configuration", "get-administration-cloud-configuration", "get-administration-image", "get-administration-image-availability", "create-console-link", "connect-console"} {
+	for _, id := range []string{"create-cloud-machine", "list-clouds", "get-cloud", "list-cloud-machines", "change-instance-type", "adopt-machine", "create-machine-disk", "get-vm", "delete-vm", "vm-action", "attach-disk", "detach-disk", "attach-interface", "detach-interface", "clone-volume", "resize-volume", "adopt-volume", "delete-volume", "get-volume", "list-keys", "get-key", "add-key", "delete-key", "list-administration-hosts", "get-administration-host", "list-administration-host-networks", "list-administration-host-pools", "list-administration-images", "get-administration-host-capabilities", "get-administration-configuration", "get-administration-cloud-configuration", "get-administration-image", "get-administration-image-availability", "create-console-link", "connect-console"} {
 		if !ids[id] {
 			t.Errorf("missing operation %s", id)
 		}

@@ -153,6 +153,9 @@ func (h *CommandHandler) validateWorkloadCommand(kind string, c *InfrastructureC
 		if err = s.CheckVolume(wc, v, unassigned); err != nil {
 			return err
 		}
+		if (kind == "volume.adopt" || kind == "volume.delete" || kind == "volume.resize") && (v.Metadata.Hidden || v.OwnerVM != "") {
+			return ErrVolumeNotFound
+		}
 		key := VolumePolicyKey(node, path)
 		if executing {
 			if expected, ok := before[key]; !ok || expected != v.Identity {
